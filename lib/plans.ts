@@ -16,12 +16,6 @@ export const PLANS = {
   },
 } as const;
 
-/**
- * Flip to true once payments are connected (e.g. a Stripe Checkout session
- * created by a server action, which redirects to Stripe's hosted page and
- * sets users.has_paid from a webhook). Until then the checkout button is
- * shown but disabled, and nobody can be charged.
- */
-export const CHECKOUT_ENABLED = false;
+// Checkout turns on by itself once STRIPE_SECRET_KEY is set (see lib/billing.ts).
 
 export const formatPrice = (usd: number) => `$${usd.toFixed(2)}`;

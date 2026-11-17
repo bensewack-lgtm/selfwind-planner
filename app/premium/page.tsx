@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { openBillingPortal, startCheckout } from "@/app/actions/billing";
 import SiteHeader from "@/components/SiteHeader";
-import { CHECKOUT_ENABLED, formatPrice, PLANS } from "@/lib/plans";
+import { getBilling, stripeConfigured } from "@/lib/billing";
+import { formatPrice, PLANS } from "@/lib/plans";
 import { getCurrentUser } from "@/lib/session";
 
 export const metadata: Metadata = {
@@ -27,8 +29,11 @@ const COMPARE: [string, string, string][] = [
   ["Price", "$0", `${price} / ${premium.interval}`],
 ];
 
-export default async function PremiumPage() {
+export default async function PremiumPage({ searchParams }: { searchParams: Promise<{ canceled?: string; error?: string }> }) {
   const user = await getCurrentUser();
+  const { canceled, error } = await searchParams;
+  const checkoutReady = stripeConfigured();
+  const billing = user ? await getBilling(user.id) : null;
 
   return (
     <>
@@ -113,20 +118,42 @@ export default async function PremiumPage() {
             ) : user.hasPaid ? (
               <div className="order-actions">
                 <p className="form-ok">You already have Premium. Thanks for supporting Selfwind!</p>
-                <Link href="/planner" className="btn btn-ghost btn-block">
-                  Back to your week
-                </Link>
+                {billing?.customerId && billing.status && checkoutReady ? (
+                  <form action={openBillingPortal}>
+                    <button className="btn btn-ghost btn-block" type="submit">
+                      Manage subscription
+                    </button>
+                  </form>
+                ) : (
+                  <Link href="/planner" className="btn btn-ghost btn-block">
+                    Back to your week
+                  </Link>
+                )}
               </div>
             ) : (
               <div className="order-actions">
                 <p className="small muted">
                   Upgrading <strong>{user.email}</strong>
                 </p>
-                {/* When CHECKOUT_ENABLED is on, this button starts a hosted checkout (see lib/plans.ts). */}
-                <button className="btn btn-primary btn-block" type="button" disabled={!CHECKOUT_ENABLED}>
-                  Continue to secure payment
-                </button>
-                {!CHECKOUT_ENABLED && (
+                {canceled && (
+                  <p className="coming-soon" role="status">
+                    Checkout canceled. You weren&apos;t charged.
+                  </p>
+                )}
+                {error && (
+                  <p className="form-error" role="alert">
+                    {error === "unavailable"
+                      ? "Payments aren't available right now. Please try again later."
+                      : "Something went wrong starting checkout. Please try again."}
+                  </p>
+                )}
+                {/* Starts Stripe Checkout (app/actions/billing.ts); disabled until STRIPE_SECRET_KEY is set. */}
+                <form action={startCheckout}>
+                  <button className="btn btn-primary btn-block" type="submit" disabled={!checkoutReady}>
+                    Continue to secure payment
+                  </button>
+                </form>
+                {!checkoutReady && (
                   <p className="coming-soon" role="status">
                     Payments aren&apos;t switched on yet, so you can&apos;t be charged. Premium checkout is coming soon.
                   </p>
@@ -135,8 +162,8 @@ export default async function PremiumPage() {
             )}
 
             <p className="secure-note">
-              <span aria-hidden="true">🔒</span> Card details are entered on a secure payment page, never on Selfwind, so we
-              never see your card number.
+              <span aria-hidden="true">🔒</span> Payments are handled by Stripe. Card details are entered on Stripe&apos;s secure
+              page, never on Selfwind, so we never see your card number.
             </p>
           </aside>
         </div>

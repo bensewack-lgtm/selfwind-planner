@@ -170,4 +170,13 @@ await sql.query(`
 `);
 await sql`CREATE INDEX IF NOT EXISTS commitment_skips_user_day_idx ON commitment_skips (user_id, day)`;
 
+// Stripe billing. has_paid stays the one flag the app checks; for Stripe
+// customers the webhook keeps it in step with their subscription. Accounts
+// given access by hand have no subscription, so the webhook never touches them.
+await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_customer_id text UNIQUE`;
+await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_subscription_id text`;
+await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_status text`;
+await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS current_period_end timestamptz`;
+await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS cancel_at_period_end boolean NOT NULL DEFAULT false`;
+
 console.log("migrate: users, sessions and planner tables are ready.");

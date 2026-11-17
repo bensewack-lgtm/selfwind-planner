@@ -87,6 +87,33 @@ The manual "Add it yourself" form has two modes: **Event** (placed exactly at
 the date and time given) and **Assignment** (Selfwind schedules work sessions
 before the deadline, shown on the calendar as a red "Due" marker).
 
+### Payments (Stripe)
+
+Premium is a $15/month Stripe subscription.
+
+- **Upgrade** (`app/actions/billing.ts`) sends the user to Stripe Checkout; card
+  details are only ever entered on Stripe.
+- **Webhook** (`app/api/stripe/webhook/route.ts`) keeps `users.has_paid` in step
+  with the subscription: active / trialing / past_due = Premium; canceled,
+  unpaid etc. = Free. Accounts given Premium by hand (no Stripe subscription)
+  are never touched.
+- **/premium/success** also checks the session with Stripe so access is instant.
+- **Manage subscription** (account page) opens Stripe's billing portal.
+
+Environment variables (Vercel and `.env.local`):
+
+| Name | Value |
+| --- | --- |
+| `STRIPE_SECRET_KEY` | `sk_test_…` while testing, `sk_live_…` when you go live |
+| `STRIPE_WEBHOOK_SECRET` | `whsec_…` from the webhook endpoint |
+| `STRIPE_PRICE_ID` | optional `price_…`; without it a $15/month price is created inline |
+| `SITE_URL` | optional, e.g. `https://selfwind-planner.app`, for Stripe's return links |
+
+Webhook endpoint: `https://selfwind-planner.app/api/stripe/webhook`, events
+`checkout.session.completed`, `customer.subscription.created`,
+`customer.subscription.updated`, `customer.subscription.deleted`.
+Checkout stays switched off until `STRIPE_SECRET_KEY` is set.
+
 ### Demo data
 
 ```bash

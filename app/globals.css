@@ -526,6 +526,16 @@ button.allday-chip { font-family: inherit; border: none; cursor: pointer; text-a
 .upgrade-link { font-size: 13px; font-weight: 600; color: var(--accent); text-decoration: none; }
 .upgrade-link:hover { text-decoration: underline; }
 
+/* ---------- Billing ---------- */
+.billing-note { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin-top: 2px; }
+.success-card { text-align: center; }
+.success-card p { margin-bottom: 22px; }
+.success-mark {
+  width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 50%;
+  background: #e5f2e6; color: #2f6b3a; font-size: 28px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+
 /* ---------- Setup ---------- */
 .setup { padding-top: 8px; padding-bottom: 64px; }
 .setup-head { margin-bottom: 22px; }
