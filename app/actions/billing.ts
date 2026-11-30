@@ -2,7 +2,7 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getBilling, stripe, stripeConfigured } from "@/lib/billing";
+import { clearStaleBilling, customerExists, getBilling, stripe, stripeConfigured } from "@/lib/billing";
 import { sql } from "@/lib/db";
 import { PLANS } from "@/lib/plans";
 import { getCurrentUser } from "@/lib/session";
@@ -27,7 +27,12 @@ export async function startCheckout() {
   const billing = await getBilling(user.id);
 
   // Reuse the Stripe customer if this account has had one, so their history stays together.
+  // A customer saved while the site used test keys doesn't exist in live mode: start fresh.
   let customerId = billing.customerId;
+  if (customerId && !(await customerExists(customerId))) {
+    await clearStaleBilling(user.id);
+    customerId = null;
+  }
   if (!customerId) {
     const customer = await stripe().customers.create({ email: user.email, metadata: { userId: user.id } });
     customerId = customer.id;
@@ -69,6 +74,10 @@ export async function openBillingPortal() {
   if (!user) redirect("/login");
   const billing = await getBilling(user.id);
   if (!billing.customerId || !stripeConfigured()) redirect("/account");
+  if (!(await customerExists(billing.customerId))) {
+    await clearStaleBilling(user.id); // left over from test mode: nothing to manage in live mode
+    redirect("/account");
+  }
 
   const portal = await stripe().billingPortal.sessions.create({
     customer: billing.customerId,

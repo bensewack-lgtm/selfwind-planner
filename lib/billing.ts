@@ -77,6 +77,29 @@ export async function applySubscription(sub: Stripe.Subscription): Promise<boole
   return rows.length > 0;
 }
 
+/**
+ * Does this Stripe customer exist for the key in use? A customer made in test
+ * mode doesn't exist in live mode (and vice versa), and customers can be deleted.
+ */
+export async function customerExists(customerId: string): Promise<boolean> {
+  try {
+    const customer = await stripe().customers.retrieve(customerId);
+    return !("deleted" in customer && customer.deleted);
+  } catch (error) {
+    if (error instanceof Stripe.errors.StripeInvalidRequestError && error.code === "resource_missing") return false;
+    throw error;
+  }
+}
+
+/** Forget a Stripe customer/subscription that belongs to another mode, so checkout starts fresh. */
+export async function clearStaleBilling(userId: string): Promise<void> {
+  await sql()`
+    UPDATE users SET stripe_customer_id = NULL, stripe_subscription_id = NULL, subscription_status = NULL,
+      current_period_end = NULL, cancel_at_period_end = false
+    WHERE id = ${userId}
+  `;
+}
+
 export type Billing = {
   customerId: string | null;
   status: string | null;
