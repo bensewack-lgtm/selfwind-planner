@@ -2,142 +2,250 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { completeTask, deleteEvent, deleteTask, setBlockStatus } from "@/app/actions/planner";
-import { ManualAdd } from "@/components/PlannerForms";
-import QuickAdd from "@/components/QuickAdd";
+import CreateDialog from "@/components/CreateDialog";
 import SiteHeader from "@/components/SiteHeader";
 import FocusProvider, { StartFocusButton } from "@/components/FocusTimer";
 import ItemDialogProvider from "@/components/ItemDialog";
 import MonthView from "@/components/MonthView";
 import WeekView from "@/components/WeekView";
 import { colorVars, type ColorKey } from "@/lib/colors";
-import { FREE_TASK_LIMIT, loadMonth, loadPlanner, type PlannerData, type TaskView } from "@/lib/planner";
+import { FREE_TASK_LIMIT, loadMonth, loadPlanner, sundayOf, type PlannerData, type TaskView } from "@/lib/planner";
 import { getCurrentUser } from "@/lib/session";
-import { DAY, formatDay, formatDue, formatDuration, formatRange, startOfDay, toLocalString } from "@/lib/time";
+import { DAY, DAY_NAMES, formatDay, formatDue, formatDuration, formatRange, startOfDay, toLocalString } from "@/lib/time";
 
-export const metadata: Metadata = { title: "Your week · Selfwind Planner" };
+export const metadata: Metadata = { title: "Calendar · Selfwind Planner" };
 
 const PERIOD_LABEL = { morning: "morning", afternoon: "afternoon", evening: "evening", any: "any time" } as const;
 
-export default async function PlannerPage({ searchParams }: { searchParams: Promise<{ month?: string | string[] }> }) {
+const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
+const dateKey = (lm: number) => toLocalString(lm).slice(0, 10); // YYYY-MM-DD
+const monthKey = (lm: number) => toLocalString(lm).slice(0, 7); // YYYY-MM
+const weekHref = (lm: number) => `/planner?week=${dateKey(lm)}`;
+const monthHref = (key: string) => `/planner?view=month&month=${key}`;
+const utc = (lm: number) => new Date(lm * 60000);
+const fmt = (lm: number, opts: Intl.DateTimeFormatOptions) => utc(lm).toLocaleDateString("en-US", { timeZone: "UTC", ...opts });
+
+export default async function PlannerPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string | string[]; week?: string | string[]; month?: string | string[]; create?: string | string[] }>;
+}) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  const data = await loadPlanner(user.id);
+  const params = await searchParams;
+  const view = one(params.view) === "month" ? "month" : "week";
+  const data = await loadPlanner(user.id, one(params.week));
   if (!data) redirect("/planner/setup");
-  const { month: monthParam } = await searchParams;
-  const month = await loadMonth(user.id, data.now, typeof monthParam === "string" ? monthParam : undefined, Object.keys(data.colors));
 
-  const { now, tasks, blocks } = data;
+  const { now, tasks, blocks, weekStart } = data;
   const today = startOfDay(now);
+  const month = view === "month" ? await loadMonth(user.id, now, one(params.month), Object.keys(data.colors)) : null;
+
+  // What the toolbar shows and where its arrows go.
+  const weekEnd = weekStart + 6 * DAY;
+  const sameYear = utc(weekStart).getUTCFullYear() === utc(weekEnd).getUTCFullYear();
+  const title = month
+    ? fmt(month.first, { month: "long", year: "numeric" })
+    : monthKey(weekStart) === monthKey(weekEnd)
+      ? fmt(weekStart, { month: "long", year: "numeric" })
+      : `${fmt(weekStart, sameYear ? { month: "short" } : { month: "short", year: "numeric" })} – ${fmt(weekEnd, { month: "short", year: "numeric" })}`;
+  const prevHref = month ? monthHref(month.prevKey) : weekHref(weekStart - 7 * DAY);
+  const nextHref = month ? monthHref(month.nextKey) : weekHref(weekStart + 7 * DAY);
+  const isCurrent = month ? month.key === monthKey(today) : weekStart === sundayOf(now);
+  const miniKey = month ? month.key : monthKey(weekStart + 3 * DAY);
+
   const weekPlanned = blocks.filter((b) => b.status === "planned" && b.start >= now && b.start < today + 7 * DAY);
   const plannedMin = weekPlanned.reduce((n, b) => n + (b.end - b.start), 0);
   const atRisk = tasks.filter((t) => t.unscheduledMin > 0 || t.overdue);
+  const empty = tasks.length === 0 && data.commitments.length === 0 && data.events.length === 0;
   // Default due date for the add form: two days from now at 11:59 PM.
   const defaultDue = toLocalString(today + 2 * DAY + 23 * 60 + 59);
 
   return (
     <>
-      <SiteHeader />
-      <main className="wrap-wide planner">
-        <div className="planner-top">
-          <div>
-            <h1>Your week</h1>
-            <p className="muted">
-              Built automatically from your routine and deadlines. It rebuilds itself every time something changes.
-            </p>
-          </div>
-          <div className="planner-top-actions">
-            <span className={user.hasPaid ? "plan-pill paid" : "plan-pill"}>
-              {user.hasPaid ? "Paid plan · unlimited" : `Free plan · ${tasks.length}/${FREE_TASK_LIMIT} assignments`}
-            </span>
-            {!user.hasPaid && (
-              <Link href="/premium" className="btn btn-primary">
-                Upgrade
-              </Link>
-            )}
-            <Link href="/planner/setup" className="btn btn-ghost">
-              Routine &amp; preferences
-            </Link>
-          </div>
-        </div>
-
-        <QuickAdd />
-
-        <Insights data={data} plannedMin={plannedMin} sessions={weekPlanned.length} atRisk={atRisk.length} />
-
-        <FocusProvider>
+      <SiteHeader wide />
+      <FocusProvider>
         <ItemDialogProvider now={now} colors={data.colors}>
-        <div className="planner-grid">
-          <div className="calendars">
-          <section className="panel week-panel" aria-label="This week">
-            {tasks.length === 0 && data.commitments.length === 0 && data.events.length === 0 ? (
-              <EmptyWeek />
-            ) : (
-              <WeekView
-                now={now}
-                dayStart={data.prefs.dayStart}
-                dayEnd={data.prefs.dayEnd}
-                commitments={data.commitments}
-                blocks={blocks}
-                events={data.events}
-                deadlines={tasks.map((t) => ({
-                  id: t.id,
-                  title: t.title,
-                  due: t.due,
-                  notes: t.notes,
-                  subject: t.subject,
-                  subjectOverride: t.subjectOverride,
-                }))}
-                colors={data.colors}
-                skips={data.skips}
-              />
-            )}
-            <div className="legend">
-              {Object.entries(data.colors).map(([subject, color]) => (
-                <span key={subject} className="legend-class">
-                  <i className="sw sw-class" style={colorVars(color)} />
-                  {subject}
-                </span>
-              ))}
-              <span><i className="sw sw-event" />Events</span>
-              <span><i className="sw sw-task" />Study sessions (outlined, in their class colour)</span>
-              <span><i className="sw sw-due" />Assignment due</span>
-              <span><i className="sw sw-done" />Done</span>
-              <span><i className="sw sw-missed" />Missed (rescheduled)</span>
-              <span className="muted">Click anything for details and notes.</span>
+          <main className="app">
+            <div className="cal-toolbar">
+              <CreateDialog defaultDue={defaultDue} defaultDate={dateKey(today + DAY)} openOnLoad={one(params.create) === "1"} />
+              <Link href={month ? "/planner?view=month" : "/planner"} className="btn btn-ghost btn-sm tb-today" aria-disabled={isCurrent}>
+                Today
+              </Link>
+              <nav className="tb-arrows" aria-label={month ? "Change month" : "Change week"}>
+                <Link href={prevHref} className="icon-btn" aria-label={month ? "Previous month" : "Previous week"}>
+                  ‹
+                </Link>
+                <Link href={nextHref} className="icon-btn" aria-label={month ? "Next month" : "Next week"}>
+                  ›
+                </Link>
+              </nav>
+              <h1 className="cal-title">{title}</h1>
+              <div className="tb-spacer" />
+              <div className="view-switch" role="group" aria-label="Calendar view">
+                <Link
+                  href={month && !isCurrent ? weekHref(month.first) : "/planner"}
+                  className={month ? "" : "on"}
+                  aria-current={month ? undefined : "page"}
+                >
+                  Week
+                </Link>
+                <Link
+                  href={monthHref(month ? month.key : monthKey(weekStart + 3 * DAY))}
+                  className={month ? "on" : ""}
+                  aria-current={month ? "page" : undefined}
+                >
+                  Month
+                </Link>
+              </div>
             </div>
-          </section>
 
-          <MonthView month={month} now={now} colors={data.colors} />
-          </div>
+            <div className="app-grid">
+              <aside className="app-left" aria-label="Calendar sidebar">
+                <MiniMonth monthKeyStr={miniKey} today={today} weekStart={month ? null : weekStart} />
 
-          <aside className="side">
-            <TodayPanel data={data} />
+                <section className="side-block">
+                  <h2 className="side-title">My classes</h2>
+                  {Object.keys(data.colors).length === 0 ? (
+                    <p className="muted small">No classes yet.</p>
+                  ) : (
+                    <ul className="class-list">
+                      {Object.entries(data.colors).map(([subject, color]) => (
+                        <li key={subject}>
+                          <i className="class-swatch" style={colorVars(color)} />
+                          {subject}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <Link href="/planner/setup" className="side-link">
+                    Routine, classes &amp; colours →
+                  </Link>
+                </section>
 
-            <EventsPanel data={data} />
+                <Insights data={data} plannedMin={plannedMin} sessions={weekPlanned.length} atRisk={atRisk.length} />
 
-            <section className="panel">
-              <h2 className="panel-title">Add it yourself</h2>
-              <ManualAdd defaultDue={defaultDue} defaultDate={toLocalString(today + DAY).slice(0, 10)} />
-            </section>
+                <section className="side-block plan-block">
+                  <span className={user.hasPaid ? "plan-pill paid" : "plan-pill"}>
+                    {user.hasPaid ? "Paid plan · unlimited" : `Free plan · ${tasks.length}/${FREE_TASK_LIMIT} assignments`}
+                  </span>
+                  {!user.hasPaid && (
+                    <Link href="/premium" className="btn btn-primary btn-sm">
+                      Upgrade
+                    </Link>
+                  )}
+                </section>
+              </aside>
 
-            <section className="panel">
-              <h2 className="panel-title">Assignments</h2>
-              {tasks.length === 0 ? (
-                <p className="muted small">Nothing yet. Add an assignment above and it&apos;ll be planned into your week.</p>
-              ) : (
-                <ul className="task-list">
-                  {tasks.map((t) => (
-                    <TaskItem key={t.id} task={t} now={now} color={t.subject ? (data.colors[t.subject] ?? null) : null} />
-                  ))}
-                </ul>
-              )}
-            </section>
-          </aside>
-        </div>
+              <section className="app-main" aria-label={month ? "Month" : "Week"}>
+                {month ? (
+                  <MonthView month={month} now={now} colors={data.colors} />
+                ) : (
+                  <div className="panel week-panel">
+                    {empty ? (
+                      <EmptyWeek />
+                    ) : (
+                      <WeekView
+                        now={now}
+                        weekStart={weekStart}
+                        dayStart={data.prefs.dayStart}
+                        dayEnd={data.prefs.dayEnd}
+                        commitments={data.commitments}
+                        blocks={blocks}
+                        events={data.events}
+                        deadlines={tasks.map((t) => ({
+                          id: t.id,
+                          title: t.title,
+                          due: t.due,
+                          notes: t.notes,
+                          subject: t.subject,
+                          subjectOverride: t.subjectOverride,
+                        }))}
+                        colors={data.colors}
+                        skips={data.skips}
+                      />
+                    )}
+                    <div className="legend">
+                      <span><i className="sw sw-fixed" />Classes &amp; routine</span>
+                      <span><i className="sw sw-task" />Study sessions</span>
+                      <span><i className="sw sw-event" />Events</span>
+                      <span><i className="sw sw-due" />Due</span>
+                      <span><i className="sw sw-missed" />Missed (moved)</span>
+                      <span className="muted">Drag sessions and events to move them. Click anything for details.</span>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <aside className="app-right" aria-label="Today and assignments">
+                <TodayPanel data={data} />
+                <section className="panel">
+                  <h2 className="panel-title">
+                    Assignments <span className="count">{tasks.length}</span>
+                  </h2>
+                  {tasks.length === 0 ? (
+                    <p className="muted small">Nothing yet. Press Create to add one and it&apos;ll be planned into your week.</p>
+                  ) : (
+                    <ul className="task-list">
+                      {tasks.map((t) => (
+                        <TaskItem key={t.id} task={t} now={now} color={t.subject ? (data.colors[t.subject] ?? null) : null} />
+                      ))}
+                    </ul>
+                  )}
+                </section>
+                <EventsPanel data={data} />
+              </aside>
+            </div>
+          </main>
         </ItemDialogProvider>
-        </FocusProvider>
-      </main>
+      </FocusProvider>
     </>
+  );
+}
+
+/** The small month in the sidebar. Clicking a day opens its week. */
+function MiniMonth({ monthKeyStr, today, weekStart }: { monthKeyStr: string; today: number; weekStart: number | null }) {
+  const [y, m] = monthKeyStr.split("-").map(Number);
+  const first = Date.UTC(y, m - 1, 1) / 60000;
+  const gridStart = sundayOf(first);
+  const days = Array.from({ length: 42 }, (_, i) => gridStart + i * DAY);
+  const label = fmt(first, { month: "long", year: "numeric" });
+  return (
+    <section className="mini-month" aria-label={`${label} overview`}>
+      <div className="mini-head">
+        <span>{label}</span>
+        <span className="mini-arrows">
+          <Link href={weekHref(Date.UTC(y, m - 2, 1) / 60000)} className="icon-btn sm" aria-label="Previous month">
+            ‹
+          </Link>
+          <Link href={weekHref(Date.UTC(y, m, 1) / 60000)} className="icon-btn sm" aria-label="Next month">
+            ›
+          </Link>
+        </span>
+      </div>
+      <div className="mini-grid">
+        {DAY_NAMES.map((d) => (
+          <span key={d} className="mini-dow" aria-hidden="true">
+            {d[0]}
+          </span>
+        ))}
+        {days.map((d) => {
+          const cls = [
+            "mini-day",
+            monthKey(d) !== monthKeyStr ? "outside" : "",
+            d === today ? "is-today" : "",
+            weekStart !== null && d >= weekStart && d < weekStart + 7 * DAY ? "in-week" : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
+          return (
+            <Link key={d} href={weekHref(d)} className={cls} aria-label={formatDay(d, { weekday: "long", month: "long", day: "numeric" })}>
+              {utc(d).getUTCDate()}
+            </Link>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -147,37 +255,38 @@ function Insights({ data, plannedMin, sessions, atRisk }: { data: PlannerData; p
   const pct = (n: number, d: number) => Math.round((n / d) * 100);
 
   return (
-    <div className="insights">
+    <section className="side-block insights">
+      <h2 className="side-title">What Selfwind has learned</h2>
       <div className="insight">
-        <span className="insight-label">This week</span>
+        <span className="insight-label">Next 7 days</span>
         <strong>{formatDuration(plannedMin)} planned</strong>
         <p>
-          {sessions} study session{sessions === 1 ? "" : "s"} scheduled around your classes.
+          {sessions} study session{sessions === 1 ? "" : "s"} around your classes.
           {atRisk > 0 && <> <span className="warn-text">{atRisk} assignment{atRisk === 1 ? " needs" : "s need"} attention.</span></>}
         </p>
       </div>
       <div className="insight">
-        <span className="insight-label">Learned: your pace</span>
+        <span className="insight-label">Your pace</span>
         {pace.samples >= 2 ? (
           <>
             <strong>{pace.multiplier === 1 ? "Spot-on estimates" : `${pace.multiplier}× your estimates`}</strong>
             <p>
               {pace.multiplier > 1
-                ? `Work usually takes you longer than you guess, so Selfwind plans ${pct(pace.multiplier - 1, 1)}% extra time.`
+                ? `Work usually takes longer than you guess, so it plans ${pct(pace.multiplier - 1, 1)}% extra.`
                 : pace.multiplier < 1
-                  ? `You usually finish faster than you guess, so Selfwind plans ${pct(1 - pace.multiplier, 1)}% less time.`
-                  : "Your guesses match reality, so plans use them as-is."}
+                  ? `You usually finish faster than you guess, so it plans ${pct(1 - pace.multiplier, 1)}% less.`
+                  : "Your guesses match reality."}
             </p>
           </>
         ) : (
           <>
             <strong>Still learning ({pace.samples}/2)</strong>
-            <p>Finish assignments and say how long they really took. Selfwind will adjust future estimates.</p>
+            <p>Finish assignments and say how long they really took.</p>
           </>
         )}
       </div>
       <div className="insight">
-        <span className="insight-label">Learned: your focus time</span>
+        <span className="insight-label">Your focus time</span>
         {focus.period && best ? (
           <>
             <strong>{PERIOD_LABEL[focus.period][0].toUpperCase() + PERIOD_LABEL[focus.period].slice(1)}s</strong>
@@ -189,13 +298,11 @@ function Insights({ data, plannedMin, sessions, atRisk }: { data: PlannerData; p
         ) : (
           <>
             <strong>Still learning ({focus.samples}/6)</strong>
-            <p>
-              Mark sessions done or missed. For now it uses {usedFocus === "any" ? "the earliest free time" : `${PERIOD_LABEL[usedFocus]}s`}.
-            </p>
+            <p>Mark sessions done or missed. For now: {usedFocus === "any" ? "earliest free time" : `${PERIOD_LABEL[usedFocus]}s`}.</p>
           </>
         )}
       </div>
-    </div>
+    </section>
   );
 }
 

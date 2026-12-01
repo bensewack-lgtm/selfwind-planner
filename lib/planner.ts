@@ -72,11 +72,12 @@ export type PlannerData = {
   now: number;
   prefs: PlannerPrefs;
   commitments: CommitmentRow[];
-  events: EventView[]; // from the start of today through the planning window
+  weekStart: number; // the Sunday that starts the week being viewed
+  events: EventView[]; // covering both the viewed week and the planning window
   skips: string[]; // canceled class days, as skipKey(commitmentId, dayStart)
   colors: Record<string, ColorKey>; // subject -> colour, in the order classes were added
   tasks: TaskView[];
-  blocks: BlockView[]; // this week (today + 6 days), plus any past unconfirmed blocks
+  blocks: BlockView[]; // the viewed week and today, plus any past unconfirmed blocks
   pace: PaceInsight;
   focus: FocusInsight;
   usedFocus: Focus;
@@ -242,7 +243,10 @@ export async function getCommitments(userId: string): Promise<CommitmentRow[]> {
  * Runs on every visit, so the schedule is always current: missed sessions get
  * moved, finished work frees up time, and new tasks slot in.
  */
-export async function loadPlanner(userId: string): Promise<PlannerData | null> {
+/** The Sunday starting the week that contains this day (local minutes). */
+export const sundayOf = (lm: number) => startOfDay(lm) - dayOfWeek(lm) * DAY;
+
+export async function loadPlanner(userId: string, requestedWeek?: string): Promise<PlannerData | null> {
   const prefs = await getPrefs(userId);
   if (!prefs) return null;
 
@@ -250,7 +254,17 @@ export async function loadPlanner(userId: string): Promise<PlannerData | null> {
   const now = nowLocal(prefs.tz);
   const nowSql = toSqlTimestamp(now);
 
-  const weekStart = startOfDay(now);
+  const today = startOfDay(now);
+  // The week on screen: Sunday to Saturday, this week unless another was asked for (?week=YYYY-MM-DD).
+  let weekStart = sundayOf(now);
+  if (requestedWeek && /^\d{4}-\d{2}-\d{2}$/.test(requestedWeek)) {
+    try {
+      weekStart = sundayOf(parseLocal(`${requestedWeek}T00:00`));
+    } catch {}
+  }
+  // Events and canceled days are needed for both the planning window and the week on screen.
+  const rangeFrom = toSqlTimestamp(Math.min(today, weekStart));
+  const rangeTo = toSqlTimestamp(Math.max(today + PLAN_DAYS * DAY, weekStart + WEEK_DAYS * DAY));
 
   const [commitments, taskRows, completedRows, historyRows, inProgressRows, eventRows, skipRows] = await Promise.all([
     getCommitments(userId),
@@ -286,14 +300,12 @@ export async function loadPlanner(userId: string): Promise<PlannerData | null> {
       SELECT id::text AS id, title, all_day, location, notes,
              to_char(start_at, 'YYYY-MM-DD HH24:MI') AS start, to_char(end_at, 'YYYY-MM-DD HH24:MI') AS end
       FROM events
-      WHERE user_id = ${userId} AND end_at > ${toSqlTimestamp(weekStart)}
-        AND start_at < ${toSqlTimestamp(weekStart + PLAN_DAYS * DAY)}
+      WHERE user_id = ${userId} AND end_at > ${rangeFrom} AND start_at < ${rangeTo}
       ORDER BY start_at
     `,
     db`
       SELECT commitment_id::text AS id, to_char(day, 'YYYY-MM-DD') AS day FROM commitment_skips
-      WHERE user_id = ${userId} AND day >= ${toSqlTimestamp(weekStart)}::date
-        AND day < ${toSqlTimestamp(weekStart + PLAN_DAYS * DAY)}::date
+      WHERE user_id = ${userId} AND day >= ${rangeFrom}::date AND day < ${rangeTo}::date
     `,
   ]);
 
@@ -370,6 +382,7 @@ export async function loadPlanner(userId: string): Promise<PlannerData | null> {
     WHERE b.user_id = ${userId}
       AND (
         (b.start_at >= ${toSqlTimestamp(weekStart)} AND b.start_at < ${toSqlTimestamp(weekStart + WEEK_DAYS * DAY)})
+        OR (b.start_at >= ${toSqlTimestamp(today)} AND b.start_at < ${toSqlTimestamp(today + DAY)})
         OR (b.status = 'planned' AND b.end_at <= ${nowSql} AND t.done_at IS NULL)
       )
     ORDER BY b.start_at
@@ -391,6 +404,7 @@ export async function loadPlanner(userId: string): Promise<PlannerData | null> {
   return {
     now,
     prefs,
+    weekStart,
     commitments,
     events,
     skips,

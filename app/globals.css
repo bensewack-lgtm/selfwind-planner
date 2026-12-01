@@ -704,3 +704,158 @@ button.allday-chip { font-family: inherit; border: none; cursor: pointer; text-a
   .form-row { grid-template-columns: 1fr; }
   .form-row:has(.narrow) { grid-template-columns: 1fr 88px; }
 }
+
+/* ==========================================================================
+   Calendar app layout (planner page)
+   ========================================================================== */
+.app-header { padding: 0; background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 20; }
+.wrap-app { max-width: 1680px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; justify-content: space-between; }
+.app-header .logo-mark { width: 28px; height: 28px; }
+.app { max-width: 1680px; margin: 0 auto; padding: 14px 20px 48px; }
+
+/* Toolbar: Create · Today · ‹ › · title ······ Week | Month */
+.cal-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.create-btn { gap: 8px; padding: 9px 18px 9px 14px; box-shadow: 0 1px 2px rgba(31, 36, 48, 0.12), 0 2px 6px rgba(200, 100, 44, 0.18); }
+.create-plus { font-size: 20px; line-height: 1; font-weight: 500; margin-top: -2px; }
+.tb-today { margin-left: 6px; }
+.tb-today[aria-disabled="true"] { color: var(--muted); }
+.tb-arrows { display: inline-flex; gap: 2px; }
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%;
+  border: none; background: none; color: var(--ink); font: inherit; font-size: 22px; line-height: 1; cursor: pointer; text-decoration: none;
+}
+.icon-btn:hover { background: #efebe4; }
+.icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.icon-btn.sm { width: 26px; height: 26px; font-size: 17px; }
+.cal-title { font-family: var(--sans); font-size: 22px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; margin-left: 4px; }
+.tb-spacer { flex: 1; }
+.view-switch { display: inline-flex; padding: 3px; background: #efebe4; border-radius: 10px; gap: 2px; }
+.view-switch a { padding: 6px 16px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--muted); text-decoration: none; }
+.view-switch a:hover { color: var(--ink); }
+.view-switch a.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+
+.app-grid { display: grid; grid-template-columns: 236px minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+.app-left, .app-right { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.app-main { min-width: 0; }
+.app-left { gap: 22px; padding-top: 2px; }
+
+/* Sidebar */
+.mini-month { font-size: 12px; }
+.mini-head { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 600; margin-bottom: 4px; padding-left: 4px; }
+.mini-arrows { display: inline-flex; }
+.mini-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 1px; text-align: center; }
+.mini-dow { color: var(--muted); font-weight: 600; font-size: 11px; padding: 4px 0; }
+.mini-day {
+  display: flex; align-items: center; justify-content: center; height: 28px; margin: 0 auto; width: 100%;
+  color: var(--ink); text-decoration: none; font-variant-numeric: tabular-nums;
+}
+.mini-day:hover { background: #efebe4; border-radius: 6px; }
+.mini-day.outside { color: #b5b0a6; }
+.mini-day.in-week { background: var(--accent-soft); }
+.mini-grid .mini-day.in-week:nth-child(7n + 1) { border-radius: 8px 0 0 8px; }
+.mini-grid .mini-day.in-week:nth-child(7n) { border-radius: 0 8px 8px 0; }
+.mini-day.is-today { position: relative; color: #fff; font-weight: 600; z-index: 0; }
+.mini-day.is-today::before { content: ""; position: absolute; inset: 2px; margin: auto; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); z-index: -1; }
+
+.side-block { display: flex; flex-direction: column; gap: 8px; }
+.side-title { font-family: var(--sans); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding-left: 4px; }
+.class-list { list-style: none; display: flex; flex-direction: column; }
+.class-list li { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; padding: 4px; border-radius: 6px; }
+.class-swatch { width: 14px; height: 14px; border-radius: 4px; background: var(--c-bg); border: 2px solid var(--c-bd); flex: none; }
+.side-link { font-size: 13px; color: var(--accent); text-decoration: none; font-weight: 500; padding-left: 4px; }
+.side-link:hover { text-decoration: underline; }
+.insights.side-block { display: flex; margin: 0; gap: 8px; }
+.insights.side-block .insight { padding: 10px 12px; border-radius: 10px; }
+.insights.side-block .insight-label { font-size: 11px; }
+.insights.side-block .insight strong { font-family: var(--sans); font-size: 15px; font-weight: 600; margin: 2px 0; }
+.insights.side-block .insight p { font-size: 12.5px; line-height: 1.45; }
+.plan-block { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; }
+
+/* Panels inside the app: plainer, sans headings */
+.app .panel { border-radius: 12px; padding: 16px; }
+.app .panel-title { font-family: var(--sans); font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+.panel-title .count { font-size: 12px; font-weight: 600; color: var(--muted); background: #efebe4; border-radius: 999px; padding: 1px 8px; }
+.app .week-panel { padding: 0; overflow: hidden; }
+.app .week-panel .legend { padding: 10px 14px 12px; margin: 0; border-top: 1px solid var(--line); }
+.app .month-panel { padding: 0; overflow: hidden; }
+.app .month-panel .legend { padding: 10px 14px 12px; margin: 0; border-top: 1px solid var(--line); }
+
+/* Week grid, calendar-app style */
+.app .week-scroll { padding: 0 10px 0 0; }
+.app .week-head { padding: 10px 0 8px; border-bottom: 1px solid var(--line); }
+.app .day-head { gap: 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.app .day-head span:first-child { color: inherit; }
+.app .day-head .day-num {
+  font-size: 22px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink);
+  width: 40px; height: 40px; margin: 0 auto; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;
+}
+.app .day-head.is-past .day-num { color: var(--muted); }
+.app .day-head.is-today { color: var(--accent); }
+.app .day-head.is-today .day-num { background: var(--accent); color: #fff; font-weight: 600; }
+.app .week-allday { border-bottom: 1px solid var(--line); }
+.app .week-body { margin-top: 10px; margin-bottom: 10px; }
+.app .day-col.is-today { background-color: #fffaf5; }
+.app .week-notice { margin: 8px 0 8px 62px; }
+/* On larger screens the week scrolls inside its panel, with the dates pinned on top. */
+@media (min-width: 861px) {
+  .app .week-scroll { max-height: calc(100vh - 210px); min-height: 420px; overflow: auto; }
+  .app .week-head { position: sticky; top: 0; z-index: 8; }
+  .app .week-allday { position: sticky; top: 69px; z-index: 8; background: var(--card); }
+}
+
+/* Month grid tweaks */
+.app .month-grid { border: none; }
+.month-date { color: var(--ink); text-decoration: none; }
+.month-date:hover { background: #efebe4; }
+.month-cell.is-today .month-date:hover { background: #b0551f; }
+
+/* Create dialog */
+.create-dialog {
+  margin: auto; width: min(640px, calc(100vw - 24px)); max-height: calc(100vh - 40px); border: none; border-radius: 16px;
+  padding: 0; background: var(--card); color: var(--ink); box-shadow: 0 24px 60px rgba(31, 36, 48, 0.28);
+}
+.create-dialog::backdrop { background: rgba(31, 36, 48, 0.4); }
+.create-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 0 22px; }
+.create-head h2 { font-family: var(--sans); font-size: 19px; font-weight: 600; }
+.create-tabs { display: flex; gap: 4px; padding: 10px 22px 0; border-bottom: 1px solid var(--line); }
+.create-tabs button {
+  font: inherit; font-size: 14px; font-weight: 600; color: var(--muted); background: none; border: none; cursor: pointer;
+  padding: 8px 4px 10px; margin-right: 14px; border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.create-tabs button:hover { color: var(--ink); }
+.create-tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
+.create-body { padding: 16px 22px 22px; }
+.create-body .quick-add { border: none; background: none; padding: 0; margin: 0; }
+.create-body .quick-add-head .panel-title { display: none; }
+
+/* Responsive */
+@media (max-width: 1320px) {
+  .app-grid { grid-template-columns: 220px minmax(0, 1fr); }
+  .app-right { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); align-items: start; }
+}
+@media (max-width: 860px) {
+  .app { padding: 10px 12px 40px; }
+  .wrap-app { padding: 8px 12px; }
+  .app-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .app-main { order: 1; }
+  .app-right { order: 2; }
+  .app-left { order: 3; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 20px; }
+  .cal-toolbar { gap: 6px; }
+  .cal-title { font-size: 18px; order: 5; flex-basis: 100%; margin: 4px 0 0; }
+  .tb-spacer { display: none; }
+  .view-switch { margin-left: auto; }
+}
+@media (max-width: 420px) {
+  .create-btn { padding: 8px 14px 8px 11px; }
+  .tb-today { margin-left: 0; }
+  .view-switch a { padding: 6px 11px; }
+}
+/* The landing page's section spacing doesn't belong in the app. */
+.app section:not(.panel) { padding: 0; border-top: none; }
+@media (max-width: 480px) {
+  .cal-toolbar { gap: 4px; }
+  .create-btn { padding: 7px 12px 7px 10px; font-size: 14px; gap: 6px; }
+  .tb-today { padding: 6px 10px; }
+  .icon-btn { width: 30px; height: 30px; }
+  .view-switch a { padding: 5px 9px; font-size: 13px; }
+}

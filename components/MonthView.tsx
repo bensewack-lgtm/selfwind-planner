@@ -9,32 +9,11 @@ import { DAY, DAY_NAMES, formatClock, formatDay, formatDuration, minuteOfDay, st
 export default function MonthView({ month, now, colors }: { month: MonthData; now: number; colors: Record<string, ColorKey> }) {
   const open = useOpenItem();
   const today = startOfDay(now);
-  const firstDate = new Date(month.first * 60000);
-  const isCurrent = month.key === new Date(today * 60000).toISOString().slice(0, 7);
   const cells = Array.from({ length: month.weeks * 7 }, (_, i) => month.gridStart + i * DAY);
 
   return (
-    <section className="panel month-panel" aria-labelledby="month-title">
-      <div className="month-head">
-        <h2 id="month-title" className="panel-title">
-          {firstDate.toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" })}
-        </h2>
-        <nav className="month-nav" aria-label="Change month">
-          <Link href={`/planner?month=${month.prevKey}#month-title`} scroll={false} className="btn btn-sm btn-ghost" aria-label="Previous month">
-            ←
-          </Link>
-          {!isCurrent && (
-            <Link href="/planner#month-title" scroll={false} className="btn btn-sm btn-ghost">
-              This month
-            </Link>
-          )}
-          <Link href={`/planner?month=${month.nextKey}#month-title`} scroll={false} className="btn btn-sm btn-ghost" aria-label="Next month">
-            →
-          </Link>
-        </nav>
-      </div>
-
-      <div className="month-grid" role="grid" aria-labelledby="month-title">
+    <section className="panel month-panel" aria-label="Month">
+      <div className="month-grid" role="grid" aria-label="Month">
         {DAY_NAMES.map((d) => (
           <div key={d} className="month-dow" role="columnheader">
             {d}
@@ -54,7 +33,9 @@ export default function MonthView({ month, now, colors }: { month: MonthData; no
           ].join(" ");
           return (
             <div key={d} className={classes} role="gridcell" aria-label={formatDay(d, { weekday: "long", month: "long", day: "numeric" })}>
-              <span className="month-date">{new Date(d * 60000).getUTCDate()}</span>
+              <Link className="month-date" href={`/planner?week=${new Date(d * 60000).toISOString().slice(0, 10)}`} title="Open this week">
+                {new Date(d * 60000).getUTCDate()}
+              </Link>
               <div className="month-items">
                 {events.map((e) => (
                   <button
@@ -104,7 +85,7 @@ export default function MonthView({ month, now, colors }: { month: MonthData; no
         <span><i className="sw sw-event" />Events</span>
         <span><i className="sw sw-due-solid" />Assignment due</span>
         <span><i className="sw sw-task" />Study time Selfwind planned</span>
-        <span className="muted">Weekly classes appear on the week view above. Click anything for details and notes.</span>
+        <span className="muted">Classes show in the week view. Click a date to open its week.</span>
       </div>
     </section>
   );

@@ -2,12 +2,13 @@ import Link from "next/link";
 import { logout } from "@/app/actions/auth";
 import { getCurrentUser } from "@/lib/session";
 
-export default async function SiteHeader() {
+/** wide: the full-width app bar used by the calendar. */
+export default async function SiteHeader({ wide = false }: { wide?: boolean }) {
   const user = await getCurrentUser();
 
   return (
-    <header>
-      <div className="wrap">
+    <header className={wide ? "app-header" : undefined}>
+      <div className={wide ? "wrap-app" : "wrap"}>
         <Link href="/" className={user ? "logo logged-in" : "logo"} aria-label="Selfwind Planner home">
           <span className="logo-mark" aria-hidden="true"></span>
           <span className="logo-text">Selfwind Planner</span>

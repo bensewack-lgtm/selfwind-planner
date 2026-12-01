@@ -116,6 +116,15 @@ export default function WeekView({
 
   // ---- Drag and drop ----
   const bodyRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // On narrow screens only a few days fit: start scrolled so today is in view.
+  const todayIndex = days.indexOf(today);
+  useEffect(() => {
+    const box = scrollRef.current;
+    const col = colRefs.current[todayIndex];
+    if (!box || !col || box.scrollWidth <= box.clientWidth) return;
+    box.scrollLeft = Math.max(0, col.offsetLeft - 52);
+  }, [todayIndex, first]);
   const colRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -251,14 +260,14 @@ export default function WeekView({
     open({ kind: "event", id: e.id, title: e.title, start: e.start, end: e.end, allDay: e.allDay, location: e.location, notes: e.notes });
 
   return (
-    <div className="week-scroll">
+    <div className="week-scroll" ref={scrollRef}>
       <div className={drag ? "week dragging" : "week"} style={{ ["--hour" as string]: `${60 * PX_PER_MIN}px` }}>
         <div className="week-head">
           <div />
           {days.map((d) => (
             <div key={d} className={d === today ? "day-head is-today" : d < today ? "day-head is-past" : "day-head"}>
               <span>{formatDay(d, { weekday: "short" })}</span>
-              <small className="day-num">{formatDay(d, { day: "numeric" })}</small>
+              <span className="day-num">{formatDay(d, { day: "numeric" })}</span>
             </div>
           ))}
         </div>
