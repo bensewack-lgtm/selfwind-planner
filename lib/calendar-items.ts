@@ -13,6 +13,8 @@ export type CalItem =
       notes: string | null;
       session?: { start: number; end: number; status: "planned" | "done" | "missed" }; // set when a study session was clicked
       done?: boolean;
+      subject?: string | null; // its class (for colour)
+      subjectOverride?: string | null; // the student's pick: null/'' = automatic, 'NONE' = no class
     }
   | {
       kind: "commitment";

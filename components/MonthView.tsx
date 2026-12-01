@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { NotesMark, useOpenItem } from "@/components/ItemDialog";
+import { colorVars, type ColorKey } from "@/lib/colors";
 import type { MonthData } from "@/lib/planner";
 import { DAY, DAY_NAMES, formatClock, formatDay, formatDuration, minuteOfDay, startOfDay } from "@/lib/time";
 
-export default function MonthView({ month, now }: { month: MonthData; now: number }) {
+export default function MonthView({ month, now, colors }: { month: MonthData; now: number; colors: Record<string, ColorKey> }) {
   const open = useOpenItem();
   const today = startOfDay(now);
   const firstDate = new Date(month.first * 60000);
@@ -74,9 +75,12 @@ export default function MonthView({ month, now }: { month: MonthData; now: numbe
                   <button
                     key={`d${t.id}`}
                     type="button"
-                    className={t.done ? "month-item m-due done" : "month-item m-due"}
+                    className={`month-item m-due${t.done ? " done" : ""}${t.subject && colors[t.subject] ? " colored" : ""}`}
+                    style={colorVars(t.subject ? colors[t.subject] : null)}
                     title={`${t.title} ${t.done ? "(finished)" : `due ${formatClock(minuteOfDay(t.due))}`}`}
-                    onClick={() => open({ kind: "task", id: t.id, title: t.title, due: t.due, notes: t.notes, done: t.done })}
+                    onClick={() =>
+                      open({ kind: "task", id: t.id, title: t.title, due: t.due, notes: t.notes, done: t.done, subject: t.subject })
+                    }
                   >
                     <span className="m-time">Due</span>
                     <span className="m-title">{t.title}</span>

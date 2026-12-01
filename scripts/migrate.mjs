@@ -179,4 +179,17 @@ await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_status text`;
 await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS current_period_end timestamptz`;
 await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS cancel_at_period_end boolean NOT NULL DEFAULT false`;
 
+// Class colours. Each subject (BIOL, CHEM...) gets a colour automatically; a
+// row here means the student picked one. tasks.subject overrides which class an
+// assignment belongs to ('' or NULL = work it out from the title, 'NONE' = no class).
+await sql.query(`
+  CREATE TABLE IF NOT EXISTS class_colors (
+    user_id ${userIdType} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    subject text NOT NULL,
+    color   text NOT NULL,
+    PRIMARY KEY (user_id, subject)
+  )
+`);
+await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS subject text`;
+
 console.log("migrate: users, sessions and planner tables are ready.");

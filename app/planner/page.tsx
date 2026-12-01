@@ -8,6 +8,7 @@ import SiteHeader from "@/components/SiteHeader";
 import ItemDialogProvider from "@/components/ItemDialog";
 import MonthView from "@/components/MonthView";
 import WeekView from "@/components/WeekView";
+import { colorVars, type ColorKey } from "@/lib/colors";
 import { FREE_TASK_LIMIT, loadMonth, loadPlanner, type PlannerData, type TaskView } from "@/lib/planner";
 import { getCurrentUser } from "@/lib/session";
 import { DAY, formatDay, formatDue, formatDuration, formatRange, startOfDay, toLocalString } from "@/lib/time";
@@ -22,7 +23,7 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
   const data = await loadPlanner(user.id);
   if (!data) redirect("/planner/setup");
   const { month: monthParam } = await searchParams;
-  const month = await loadMonth(user.id, data.now, typeof monthParam === "string" ? monthParam : undefined);
+  const month = await loadMonth(user.id, data.now, typeof monthParam === "string" ? monthParam : undefined, Object.keys(data.colors));
 
   const { now, tasks, blocks } = data;
   const today = startOfDay(now);
@@ -62,7 +63,7 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
 
         <Insights data={data} plannedMin={plannedMin} sessions={weekPlanned.length} atRisk={atRisk.length} />
 
-        <ItemDialogProvider now={now}>
+        <ItemDialogProvider now={now} colors={data.colors}>
         <div className="planner-grid">
           <div className="calendars">
           <section className="panel week-panel" aria-label="This week">
@@ -76,14 +77,27 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
                 commitments={data.commitments}
                 blocks={blocks}
                 events={data.events}
-                deadlines={tasks.map((t) => ({ id: t.id, title: t.title, due: t.due, notes: t.notes }))}
+                deadlines={tasks.map((t) => ({
+                  id: t.id,
+                  title: t.title,
+                  due: t.due,
+                  notes: t.notes,
+                  subject: t.subject,
+                  subjectOverride: t.subjectOverride,
+                }))}
+                colors={data.colors}
                 skips={data.skips}
               />
             )}
             <div className="legend">
-              <span><i className="sw sw-fixed" />Classes &amp; commitments</span>
+              {Object.entries(data.colors).map(([subject, color]) => (
+                <span key={subject} className="legend-class">
+                  <i className="sw sw-class" style={colorVars(color)} />
+                  {subject}
+                </span>
+              ))}
               <span><i className="sw sw-event" />Events</span>
-              <span><i className="sw sw-task" />Study sessions Selfwind planned</span>
+              <span><i className="sw sw-task" />Study sessions (outlined, in their class colour)</span>
               <span><i className="sw sw-due" />Assignment due</span>
               <span><i className="sw sw-done" />Done</span>
               <span><i className="sw sw-missed" />Missed (rescheduled)</span>
@@ -91,7 +105,7 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
             </div>
           </section>
 
-          <MonthView month={month} now={now} />
+          <MonthView month={month} now={now} colors={data.colors} />
           </div>
 
           <aside className="side">
@@ -111,7 +125,7 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
               ) : (
                 <ul className="task-list">
                   {tasks.map((t) => (
-                    <TaskItem key={t.id} task={t} now={now} />
+                    <TaskItem key={t.id} task={t} now={now} color={t.subject ? (data.colors[t.subject] ?? null) : null} />
                   ))}
                 </ul>
               )}
@@ -264,7 +278,7 @@ function EventsPanel({ data }: { data: PlannerData }) {
   );
 }
 
-function TaskItem({ task: t, now }: { task: TaskView; now: number }) {
+function TaskItem({ task: t, now, color }: { task: TaskView; now: number; color: ColorKey | null }) {
   const progress = Math.min(100, Math.round((t.doneMin / Math.max(1, t.neededMin)) * 100));
   const priority = t.priority === 3 ? "High" : t.priority === 1 ? "Low" : null;
   const guess = (t.doneMin || t.estMin) / 60;
@@ -272,7 +286,10 @@ function TaskItem({ task: t, now }: { task: TaskView; now: number }) {
   return (
     <li className="task">
       <div className="task-head">
-        <strong>{t.title}</strong>
+        <strong>
+          {color && <i className="class-dot" style={colorVars(color)} title={t.subject ?? undefined} />}
+          {t.title}
+        </strong>
         {priority && <span className={t.priority === 3 ? "tag tag-high" : "tag"}>{priority}</span>}
       </div>
       <div className="task-meta">

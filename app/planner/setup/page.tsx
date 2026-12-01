@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { deleteCommitment } from "@/app/actions/planner";
+import { deleteCommitment, setClassColor } from "@/app/actions/planner";
+import { COLOR_KEYS, colorVars, PALETTE, subjectOfClass } from "@/lib/colors";
 import { CommitmentForm, PreferencesForm } from "@/components/PlannerForms";
 import SiteHeader from "@/components/SiteHeader";
-import { getCommitments, getPrefs } from "@/lib/planner";
+import { getClassColors, getCommitments, getPrefs } from "@/lib/planner";
 import { getCurrentUser } from "@/lib/session";
 import { DAY_NAMES, formatClock, minutesToHhmm } from "@/lib/time";
 
@@ -14,6 +15,7 @@ export default async function SetupPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const [prefs, commitments] = await Promise.all([getPrefs(user.id), getCommitments(user.id)]);
+  const colors = await getClassColors(user.id, commitments);
   const firstTime = !prefs;
 
   // Group "Biology, 9:00–10:15" across days so it reads as one class.
@@ -50,7 +52,12 @@ export default async function SetupPage() {
                 {[...groups.values()].map((g) => (
                   <li key={`${g.title}${g.start}${g.end}`}>
                     <div>
-                      <strong>{g.title}</strong>
+                      <strong>
+                        {colors[subjectOfClass(g.title) ?? ""] && (
+                          <i className="class-dot" style={colorVars(colors[subjectOfClass(g.title) ?? ""])} />
+                        )}
+                        {g.title}
+                      </strong>
                       <span className="muted small">
                         {formatClock(g.start)} – {formatClock(g.end)}
                       </span>
@@ -68,6 +75,36 @@ export default async function SetupPage() {
                   </li>
                 ))}
               </ul>
+            )}
+            {Object.keys(colors).length > 0 && (
+              <div className="class-colors">
+                <h3>Class colours</h3>
+                <p className="muted small">Study sessions and deadlines for each class use its colour.</p>
+                <ul>
+                  {Object.entries(colors).map(([subject, current]) => (
+                    <li key={subject}>
+                      <span className="class-colors-name">{subject}</span>
+                      <div className="swatches" role="radiogroup" aria-label={`Colour for ${subject}`}>
+                        {COLOR_KEYS.map((key) => (
+                          <form key={key} action={setClassColor}>
+                            <input type="hidden" name="subject" value={subject} />
+                            <input type="hidden" name="color" value={key} />
+                            <button
+                              type="submit"
+                              role="radio"
+                              aria-checked={key === current}
+                              aria-label={`${PALETTE[key].label}${key === current ? " (current)" : ""}`}
+                              title={PALETTE[key].label}
+                              className={key === current ? "swatch on" : "swatch"}
+                              style={colorVars(key)}
+                            />
+                          </form>
+                        ))}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
             <CommitmentForm />
           </section>

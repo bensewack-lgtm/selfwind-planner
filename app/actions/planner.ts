@@ -15,6 +15,7 @@ import {
 import { sql } from "@/lib/db";
 import { FREE_TASK_LIMIT, getCancelContext, getPrefs } from "@/lib/planner";
 import { MAX_NOTES } from "@/lib/calendar-items";
+import { isColorKey } from "@/lib/colors";
 import { PLANS } from "@/lib/plans";
 import { isProblem, MAX_INPUT_CHARS, validateItem, type QuickItem } from "@/lib/quick-add";
 import { getCurrentUser, type User } from "@/lib/session";
@@ -415,6 +416,31 @@ export async function deleteEvent(fd: FormData) {
   const user = await requireUser();
   const id = idFrom(fd);
   if (id) await sql()`DELETE FROM events WHERE id = ${id} AND user_id = ${user.id}`;
+  refresh();
+}
+
+// ---- Class colours ----
+
+/** Pick a colour for a class subject (BIOL, CHEM...). */
+export async function setClassColor(fd: FormData) {
+  const user = await requireUser();
+  const subject = str(fd, "subject").toUpperCase().slice(0, 20);
+  const color = str(fd, "color");
+  if (!/^[\p{L}]{2,20}$/u.test(subject) || !isColorKey(color)) return;
+  await sql()`
+    INSERT INTO class_colors (user_id, subject, color) VALUES (${user.id}, ${subject}, ${color})
+    ON CONFLICT (user_id, subject) DO UPDATE SET color = EXCLUDED.color
+  `;
+  refresh();
+}
+
+/** Choose which class an assignment belongs to ('' = automatic, 'NONE' = no class). */
+export async function setTaskSubject(fd: FormData) {
+  const user = await requireUser();
+  const id = idFrom(fd);
+  const subject = str(fd, "subject").toUpperCase().slice(0, 20);
+  if (!id || (subject && !/^[\p{L}]{2,20}$/u.test(subject))) return;
+  await sql()`UPDATE tasks SET subject = ${subject || null} WHERE id = ${id} AND user_id = ${user.id}`;
   refresh();
 }
 

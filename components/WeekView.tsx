@@ -2,10 +2,11 @@
 
 import { NotesMark, useOpenItem } from "@/components/ItemDialog";
 import type { BlockView, CommitmentRow, EventView } from "@/lib/planner";
+import { colorVars, subjectOfClass, type ColorKey } from "@/lib/colors";
 import { skipKey } from "@/lib/scheduler";
 import { DAY, dayOfWeek, formatClock, formatDay, formatDue, formatRange, minuteOfDay, startOfDay } from "@/lib/time";
 
-type Deadline = { id: string; title: string; due: number; notes: string | null };
+type Deadline = { id: string; title: string; due: number; notes: string | null; subject: string | null; subjectOverride: string | null };
 
 const PX_PER_MIN = 1.1; // 66px per hour: room for a two-line title on a 30-minute item
 const LINE = 14.5; // px per line of item text
@@ -26,6 +27,7 @@ export default function WeekView({
   events,
   deadlines,
   skips,
+  colors,
 }: {
   now: number;
   dayStart: number;
@@ -35,9 +37,12 @@ export default function WeekView({
   events: EventView[];
   deadlines: Deadline[];
   skips: string[];
+  colors: Record<string, ColorKey>;
 }) {
   const open = useOpenItem();
   const skipped = new Set(skips);
+  const classColor = (title: string) => colors[subjectOfClass(title) ?? ""] ?? null;
+  const subjectColor = (subject: string | null) => (subject ? (colors[subject] ?? null) : null);
   const taskById = new Map(deadlines.map((d) => [d.id, d]));
   const today = startOfDay(now);
   const days = Array.from({ length: 7 }, (_, i) => today + i * DAY);
@@ -139,7 +144,7 @@ export default function WeekView({
                         key={`c${c.id}`}
                         type="button"
                         className={canceled ? "ev ev-fixed canceled" : "ev ev-fixed"}
-                        style={{ top: y(c.start), height: h, ...f.style }}
+                        style={{ top: y(c.start), height: h, ...f.style, ...colorVars(classColor(c.title)) }}
                         title={`${c.title} · ${formatClock(c.start)} – ${formatClock(c.end % 1440)}${canceled ? " · canceled this day" : ""}`}
                         onClick={() =>
                           open({
@@ -202,8 +207,8 @@ export default function WeekView({
                       <button
                         key={`b${b.id}`}
                         type="button"
-                        className={`ev ev-task ${cls}`}
-                        style={{ top: y(minuteOfDay(b.start)), height: h, ...f.style }}
+                        className={`ev ev-task ${cls}${task?.subject && colors[task.subject] ? " colored" : ""}`}
+                        style={{ top: y(minuteOfDay(b.start)), height: h, ...f.style, ...colorVars(subjectColor(task?.subject ?? null)) }}
                         title={`Work session: ${b.title} · ${formatRange(b.start, b.end)}${
                           task ? ` · due ${formatDue(task.due, now)}` : ""
                         }${b.status !== "planned" ? ` · ${b.status}` : ""}`}
@@ -215,6 +220,8 @@ export default function WeekView({
                             due: task?.due ?? null,
                             notes: task?.notes ?? null,
                             session: { start: b.start, end: b.end, status: b.status },
+                            subject: task?.subject ?? null,
+                            subjectOverride: task?.subjectOverride ?? null,
                           })
                         }
                       >
@@ -233,7 +240,9 @@ export default function WeekView({
                       <button
                         type="button"
                         title={`${t.title} is due ${formatClock(minuteOfDay(t.due))}`}
-                        onClick={() => open({ kind: "task", id: t.id, title: t.title, due: t.due, notes: t.notes })}
+                        onClick={() =>
+                          open({ kind: "task", id: t.id, title: t.title, due: t.due, notes: t.notes, subject: t.subject, subjectOverride: t.subjectOverride })
+                        }
                       >
                         Due {formatClock(minuteOfDay(t.due))}: {t.title}
                         <NotesMark notes={t.notes} />

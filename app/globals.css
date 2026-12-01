@@ -254,9 +254,16 @@ footer { padding: 32px 0 48px; color: var(--muted); font-size: 14px; border-top:
 }
 .ev-fixed.canceled strong { text-decoration: line-through; }
 .canceled-tag { font-style: normal; text-decoration: none; display: inline-block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
-.ev-fixed { background: #e9e6f2; color: #403a5c; border-left: 3px solid #8a80b8; z-index: 1; }
-.ev-task { background: var(--accent-soft); color: #7a3814; border-left: 3px solid var(--accent); z-index: 2; }
-.ev-task.done { background: #e5f2e6; color: #2f6b3a; border-left-color: #4f9a5c; }
+/* Classes: filled in their class colour. Study sessions: tinted and outlined in it.
+   (button.ev.* so these win over the plain button reset further down.) */
+.ev-fixed, button.ev.ev-fixed {
+  background: var(--c-bg, #e9e6f2); color: var(--c-tx, #403a5c); border-left: 3px solid var(--c-bd, #8a80b8); z-index: 1;
+}
+.ev-task, button.ev.ev-task { background: var(--accent-soft); color: #7a3814; border-left: 3px solid var(--accent); z-index: 2; }
+button.ev.ev-task.colored { background: var(--c-soft); color: var(--c-tx); border: 1px solid var(--c-bd); border-left-width: 3px; }
+button.ev.ev-task.colored.unconfirmed { background: #fff; border-style: dashed; border-left-style: solid; }
+.ev-task.done, button.ev.ev-task.done { opacity: 0.6; }
+.ev-task.done strong::before { content: "✓ "; }
 .ev-task.missed { background: repeating-linear-gradient(135deg, #fbe9e1 0 6px, #f7ddd2 6px 12px); color: #a33a12; border-left-color: #d0805f; opacity: 0.75; }
 .ev-task.missed strong { text-decoration: line-through; }
 .ev-task.unconfirmed { background: #fff; border: 1px dashed var(--accent); border-left-width: 3px; }
@@ -267,7 +274,9 @@ footer { padding: 32px 0 48px; color: var(--muted); font-size: 14px; border-top:
 .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
 .sw-fixed { background: #e9e6f2; border-left: 3px solid #8a80b8; }
 .sw-task { background: var(--accent-soft); border-left: 3px solid var(--accent); }
-.sw-done { background: #e5f2e6; border-left: 3px solid #4f9a5c; }
+.sw-done { background: var(--accent-soft); border-left: 3px solid var(--accent); opacity: 0.55; }
+.sw-class { background: var(--c-bg); border-left: 3px solid var(--c-bd); }
+.legend-class { font-weight: 600; color: var(--ink); }
 .sw-missed { background: #fbe9e1; border-left: 3px solid #d0805f; }
 .empty-week { padding: 60px 20px; text-align: center; }
 .empty-week h2 { font-family: var(--serif); font-weight: 600; margin-bottom: 8px; }
@@ -424,6 +433,35 @@ button.allday-chip { font-family: inherit; border: none; cursor: pointer; text-a
 .item-dialog-head { padding: 22px 24px 16px; border-bottom: 1px solid var(--line); border-top: 5px solid var(--accent); border-radius: 16px 16px 0 0; }
 .item-dialog-head.kind-event { border-top-color: #3c9a94; }
 .item-dialog-head.kind-commitment { border-top-color: #8a80b8; }
+.item-dialog-head.colored { border-top-color: var(--c-bd); }
+.class-picker { display: flex; align-items: center; gap: 10px; padding: 12px 24px 0; font-size: 14px; }
+.class-picker label { font-weight: 600; }
+.class-picker select {
+  font: inherit; font-size: 14px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink);
+}
+
+/* Class colours elsewhere */
+.class-dot {
+  display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; vertical-align: 1px;
+  background: var(--c-bd); flex-shrink: 0;
+}
+.m-due.colored { background: var(--c-bg); color: var(--c-tx); }
+.m-due.colored .m-time { color: #a12e22; }
+.class-colors { margin: 4px 0 20px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.class-colors h3 { font-size: 15px; font-weight: 600; }
+.class-colors > p { margin: 2px 0 10px; }
+.class-colors ul { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.class-colors li { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.class-colors-name { font-weight: 600; font-size: 14px; min-width: 56px; }
+.swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+.swatches form { display: contents; }
+.swatch {
+  width: 24px; height: 24px; border-radius: 50%; cursor: pointer; padding: 0;
+  background: var(--c-bg); border: 2px solid var(--c-bd);
+}
+.swatch:hover { transform: scale(1.1); }
+.swatch.on { outline: 2px solid var(--ink); outline-offset: 2px; }
+.swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .item-kind { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .item-dialog-head h2 { font-family: var(--serif); font-size: 24px; font-weight: 600; line-height: 1.2; margin: 4px 0 6px; }
 .item-when { font-weight: 500; }

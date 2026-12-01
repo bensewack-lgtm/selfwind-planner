@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "./db";
+import { subjectColors, subjectOfTitle, type ColorKey } from "./colors";
 import { PLANS } from "./plans";
 import type { CancelContext } from "./quick-add";
 import {
@@ -43,6 +44,8 @@ export type TaskView = {
   unscheduledMin: number; // won't fit before the deadline
   overdue: boolean;
   notes: string | null;
+  subject: string | null; // which class it belongs to, for its colour
+  subjectOverride: string | null; // what the student picked ('' / null = automatic, 'NONE' = no class)
 };
 
 export type BlockView = {
@@ -70,6 +73,7 @@ export type PlannerData = {
   commitments: CommitmentRow[];
   events: EventView[]; // from the start of today through the planning window
   skips: string[]; // canceled class days, as skipKey(commitmentId, dayStart)
+  colors: Record<string, ColorKey>; // subject -> colour, in the order classes were added
   tasks: TaskView[];
   blocks: BlockView[]; // this week (today + 6 days), plus any past unconfirmed blocks
   pace: PaceInsight;
@@ -104,7 +108,7 @@ export type MonthData = {
   prevKey: string;
   nextKey: string;
   events: EventView[];
-  deadlines: { id: string; title: string; due: number; done: boolean; notes: string | null }[];
+  deadlines: { id: string; title: string; due: number; done: boolean; notes: string | null; subject: string | null }[];
   study: Record<number, { planned: number; done: number }>; // by day start, in minutes
 };
 
@@ -117,7 +121,22 @@ function shiftMonth(key: string, by: number): string {
 }
 
 /** Everything the month calendar shows. Call after loadPlanner so the plan is fresh. */
-export async function loadMonth(userId: string, now: number, requested?: string): Promise<MonthData> {
+/** Each subject's colour: the student's pick, else assigned in the order their classes were added (so adding a class never recolours others). */
+export async function getClassColors(userId: string, commitments: CommitmentRow[]): Promise<Record<string, ColorKey>> {
+  const rows = await sql()`SELECT subject, color FROM class_colors WHERE user_id = ${userId}`;
+  const overrides = Object.fromEntries(rows.map((r) => [r.subject as string, r.color as string]));
+  const titles = [...commitments].sort((a, b) => Number(a.id) - Number(b.id)).map((c) => c.title);
+  return subjectColors(titles, overrides);
+}
+
+/** An assignment's class: the student's pick, else worked out from its title. */
+export function taskSubject(title: string, override: string | null, subjects: readonly string[]): string | null {
+  if (override === "NONE") return null;
+  if (override && subjects.includes(override)) return override;
+  return subjectOfTitle(title, subjects);
+}
+
+export async function loadMonth(userId: string, now: number, requested?: string, subjects: readonly string[] = []): Promise<MonthData> {
   const key = requested && /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) ? requested : monthKeyOf(now);
   const first = parseLocal(`${key}-01T00:00`);
   const nextFirst = parseLocal(`${shiftMonth(key, 1)}-01T00:00`);
@@ -136,7 +155,7 @@ export async function loadMonth(userId: string, now: number, requested?: string)
       ORDER BY start_at
     `,
     db`
-      SELECT id::text AS id, title, notes, done_at IS NOT NULL AS done, to_char(due_at, 'YYYY-MM-DD HH24:MI') AS due
+      SELECT id::text AS id, title, notes, subject, done_at IS NOT NULL AS done, to_char(due_at, 'YYYY-MM-DD HH24:MI') AS due
       FROM tasks WHERE user_id = ${userId} AND due_at >= ${from} AND due_at < ${to}
       ORDER BY due_at
     `,
@@ -173,7 +192,14 @@ export async function loadMonth(userId: string, now: number, requested?: string)
       location: r.location,
       notes: r.notes,
     })),
-    deadlines: taskRows.map((r) => ({ id: r.id, title: r.title, due: ts(r.due), done: r.done, notes: r.notes })),
+    deadlines: taskRows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      due: ts(r.due),
+      done: r.done,
+      notes: r.notes,
+      subject: taskSubject(r.title, r.subject, subjects),
+    })),
     study,
   };
 }
@@ -228,7 +254,7 @@ export async function loadPlanner(userId: string): Promise<PlannerData | null> {
   const [commitments, taskRows, completedRows, historyRows, inProgressRows, eventRows, skipRows] = await Promise.all([
     getCommitments(userId),
     db`
-      SELECT t.id::text AS id, t.title, t.notes, to_char(t.due_at, 'YYYY-MM-DD HH24:MI') AS due,
+      SELECT t.id::text AS id, t.title, t.notes, t.subject, to_char(t.due_at, 'YYYY-MM-DD HH24:MI') AS due,
              t.est_min, t.priority,
              COALESCE(SUM(EXTRACT(EPOCH FROM b.end_at - b.start_at) / 60) FILTER (WHERE b.status = 'done'), 0)::int AS done_min
       FROM tasks t LEFT JOIN blocks b ON b.task_id = t.id
@@ -280,6 +306,8 @@ export async function loadPlanner(userId: string): Promise<PlannerData | null> {
     notes: r.notes,
   }));
 
+  const colors = await getClassColors(userId, commitments);
+  const subjects = Object.keys(colors);
   const pace = learnPace(completedRows.map((r) => ({ est: r.est_min, actual: r.actual_min })));
   const focus = learnFocus(historyRows.map((r) => ({ start: ts(r.start), status: r.status })));
   const usedFocus = effectiveFocus(prefs.focus, focus);
@@ -294,6 +322,8 @@ export async function loadPlanner(userId: string): Promise<PlannerData | null> {
       id: r.id as string,
       title: r.title as string,
       notes: (r.notes as string | null) ?? null,
+      subject: taskSubject(r.title, r.subject, subjects),
+      subjectOverride: (r.subject as string | null) ?? null,
       due,
       estMin: r.est_min as number,
       priority: r.priority as number,
@@ -360,6 +390,7 @@ export async function loadPlanner(userId: string): Promise<PlannerData | null> {
     commitments,
     events,
     skips,
+    colors,
     tasks: tasks.map(({ remaining: _r, ...t }) => ({
       ...t,
       plannedMin: planned.filter((b) => b.taskId === t.id).reduce((n, b) => n + (b.end - b.start), 0),

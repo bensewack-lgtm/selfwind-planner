@@ -40,6 +40,7 @@ const t = (h, m = 0) => h * 60 + m;
 
 // ---- wipe this account's planner data ----
 await sql.transaction([
+  sql`DELETE FROM class_colors WHERE user_id = ${uid}`,
   sql`DELETE FROM events WHERE user_id = ${uid}`,
   sql`DELETE FROM blocks WHERE user_id = ${uid}`,
   sql`DELETE FROM tasks WHERE user_id = ${uid}`,

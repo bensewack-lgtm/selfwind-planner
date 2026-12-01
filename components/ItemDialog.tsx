@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { createContext, useActionState, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { deleteEvent, deleteTask, restoreCommitmentDay, saveNotes, skipCommitmentDay } from "@/app/actions/planner";
+import { deleteEvent, deleteTask, restoreCommitmentDay, saveNotes, setTaskSubject, skipCommitmentDay } from "@/app/actions/planner";
 import { MAX_NOTES, type CalItem } from "@/lib/calendar-items";
+import { colorVars, subjectOfClass, type ColorKey } from "@/lib/colors";
 import { DAY_NAMES, formatClock, formatDay, formatDue, formatRange, toLocalString } from "@/lib/time";
 
 const OpenItem = createContext<(item: CalItem) => void>(() => {});
@@ -52,7 +53,40 @@ function describe(item: CalItem, now: number) {
   }
 }
 
-function NotesForm({ item, now, onDone }: { item: CalItem; now: number; onDone: () => void }) {
+/** Assignments: which class they belong to (sets their colour). Saves as soon as it's changed. */
+function ClassPicker({ item, colors }: { item: Extract<CalItem, { kind: "task" }>; colors: Record<string, ColorKey> }) {
+  const subjects = Object.keys(colors);
+  const [value, setValue] = useState(item.subjectOverride ?? "");
+  if (subjects.length === 0) return null;
+  const auto = item.subjectOverride ? null : item.subject;
+  return (
+    <form action={setTaskSubject} className="class-picker">
+      <input type="hidden" name="id" value={item.id} />
+      <label htmlFor="item-class">Class</label>
+      <select
+        id="item-class"
+        name="subject"
+        value={value}
+        onChange={(e) => {
+          setValue(e.target.value);
+          e.currentTarget.form?.requestSubmit();
+        }}
+      >
+        <option value="">Automatic{auto ? ` (${auto})` : " (none found)"}</option>
+        {subjects.map((s) => (
+          <option key={s} value={s}>
+            {s}
+          </option>
+        ))}
+        <option value="NONE">No class</option>
+      </select>
+    </form>
+  );
+}
+
+function NotesForm({ item, now, onDone, colors }: { item: CalItem; now: number; onDone: () => void; colors: Record<string, ColorKey> }) {
+  const itemColor =
+    item.kind === "commitment" ? colors[subjectOfClass(item.title) ?? ""] : item.kind === "task" && item.subject ? colors[item.subject] : null;
   const [state, action, pending] = useActionState(saveNotes, undefined);
   const [text, setText] = useState(item.notes ?? "");
   const d = describe(item, now);
@@ -73,12 +107,13 @@ function NotesForm({ item, now, onDone }: { item: CalItem; now: number; onDone: 
 
   return (
     <>
-      <div className={`item-dialog-head kind-${item.kind}`}>
+      <div className={`item-dialog-head kind-${item.kind}${itemColor ? " colored" : ""}`} style={colorVars(itemColor)}>
         <span className="item-kind">{d.label}</span>
         <h2 id="item-dialog-title">{item.title}</h2>
         <p className="item-when">{d.when}</p>
         {d.extra && <p className="item-extra">{d.extra}</p>}
       </div>
+      {item.kind === "task" && <ClassPicker item={item} colors={colors} />}
 
       <form action={action} className="item-notes-form">
         <input type="hidden" name="kind" value={item.kind} />
@@ -160,7 +195,15 @@ function NotesForm({ item, now, onDone }: { item: CalItem; now: number; onDone: 
 }
 
 /** Wrap the calendars in this so clicking any item opens its details and notes. */
-export default function ItemDialogProvider({ now, children }: { now: number; children: React.ReactNode }) {
+export default function ItemDialogProvider({
+  now,
+  colors,
+  children,
+}: {
+  now: number;
+  colors: Record<string, ColorKey>;
+  children: React.ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const [item, setItem] = useState<CalItem | null>(null);
   const [opened, setOpened] = useState(0); // fresh form state each time it opens
@@ -187,7 +230,7 @@ export default function ItemDialogProvider({ now, children }: { now: number; chi
           if (e.target === ref.current) close(); // click on the backdrop
         }}
       >
-        {item && <NotesForm key={opened} item={item} now={now} onDone={close} />}
+        {item && <NotesForm key={opened} item={item} now={now} onDone={close} colors={colors} />}
       </dialog>
     </OpenItem.Provider>
   );
