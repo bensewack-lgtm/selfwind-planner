@@ -4,6 +4,7 @@ import Link from "next/link";
 import { createContext, useActionState, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { deleteEvent, deleteTask, restoreCommitmentDay, saveNotes, setTaskSubject, skipCommitmentDay } from "@/app/actions/planner";
 import { MAX_NOTES, type CalItem } from "@/lib/calendar-items";
+import { StartFocusButton } from "@/components/FocusTimer";
 import { colorVars, subjectOfClass, type ColorKey } from "@/lib/colors";
 import { DAY_NAMES, formatClock, formatDay, formatDue, formatRange, toLocalString } from "@/lib/time";
 
@@ -113,6 +114,20 @@ function NotesForm({ item, now, onDone, colors }: { item: CalItem; now: number; 
         <p className="item-when">{d.when}</p>
         {d.extra && <p className="item-extra">{d.extra}</p>}
       </div>
+      {item.kind === "task" && !item.done && item.due !== null && (!item.session || item.session.status === "planned") && (
+        <div className="focus-start">
+          <StartFocusButton
+            taskId={item.id}
+            title={item.title}
+            plannedMin={item.session ? Math.max(5, item.session.end - item.session.start) : 30}
+            className="btn btn-primary btn-sm"
+            onStarted={onDone}
+          />
+          <span className="hint">
+            {item.session ? "Times this session and logs what you actually do." : "Starts a 30-minute focus session for this assignment."}
+          </span>
+        </div>
+      )}
       {item.kind === "task" && <ClassPicker item={item} colors={colors} />}
 
       <form action={action} className="item-notes-form">

@@ -5,6 +5,7 @@ import { completeTask, deleteEvent, deleteTask, setBlockStatus } from "@/app/act
 import { ManualAdd } from "@/components/PlannerForms";
 import QuickAdd from "@/components/QuickAdd";
 import SiteHeader from "@/components/SiteHeader";
+import FocusProvider, { StartFocusButton } from "@/components/FocusTimer";
 import ItemDialogProvider from "@/components/ItemDialog";
 import MonthView from "@/components/MonthView";
 import WeekView from "@/components/WeekView";
@@ -63,6 +64,7 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
 
         <Insights data={data} plannedMin={plannedMin} sessions={weekPlanned.length} atRisk={atRisk.length} />
 
+        <FocusProvider>
         <ItemDialogProvider now={now} colors={data.colors}>
         <div className="planner-grid">
           <div className="calendars">
@@ -133,6 +135,7 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
           </aside>
         </div>
         </ItemDialogProvider>
+        </FocusProvider>
       </main>
     </>
   );
@@ -223,10 +226,16 @@ function TodayPanel({ data }: { data: PlannerData }) {
                 </div>
                 {b.status === "done" && <span className="tag tag-done">Done</span>}
                 {b.status === "missed" && <span className="tag tag-missed">Missed · moved</span>}
-                {b.status === "planned" && !started && <span className="tag">Upcoming</span>}
+                {b.status === "planned" && !started && (
+                  <div className="today-actions">
+                    <span className="tag">Upcoming</span>
+                    <StartFocusButton taskId={b.taskId} title={b.title} plannedMin={b.end - b.start} />
+                  </div>
+                )}
                 {b.status === "planned" && started && (
                   <div className="today-actions">
                     <span className="small muted">{b.end <= now ? "Did you do it?" : "In progress"}</span>
+                    {b.end > now && <StartFocusButton taskId={b.taskId} title={b.title} plannedMin={b.end - b.start} />}
                     <form action={setBlockStatus}>
                       <input type="hidden" name="id" value={b.id} />
                       <input type="hidden" name="status" value="done" />

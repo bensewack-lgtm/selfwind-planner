@@ -567,6 +567,36 @@ button.allday-chip { font-family: inherit; border: none; cursor: pointer; text-a
 .upgrade-link { font-size: 13px; font-weight: 600; color: var(--accent); text-decoration: none; }
 .upgrade-link:hover { text-decoration: underline; }
 
+/* ---------- Focus timer ---------- */
+.focus-start { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 24px 0; }
+.focus-bar {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 50;
+  width: min(760px, calc(100vw - 24px)); overflow: hidden;
+  display: flex; align-items: center; gap: 16px; padding: 12px 16px;
+  background: var(--ink); color: #fff; border-radius: 14px; box-shadow: 0 12px 32px rgba(31, 36, 48, 0.3);
+}
+.focus-bar.time-up { background: #8a3a12; }
+.focus-progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); transition: width 1s linear; }
+.focus-bar.time-up .focus-progress { background: #ffd8c2; }
+.focus-info { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.focus-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; }
+.focus-title { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.focus-clock { font-family: var(--serif); font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; align-items: flex-end; line-height: 1; }
+.focus-clock small { font-family: var(--sans); font-size: 11px; font-weight: 400; opacity: 0.7; margin-top: 3px; }
+.focus-actions { display: flex; align-items: center; gap: 6px; }
+.focus-bar .btn-ghost { color: #fff; border-color: rgba(255, 255, 255, 0.35); }
+.focus-bar .btn-ghost:hover { border-color: #fff; color: #fff; }
+.focus-bar .btn-text { color: rgba(255, 255, 255, 0.7); font-size: 15px; }
+.focus-bar .btn-text:hover { color: #fff; }
+.focus-message { flex: 1; text-align: center; font-weight: 500; }
+@media (max-width: 640px) {
+  .focus-bar { flex-wrap: wrap; gap: 8px 12px; bottom: 10px; }
+  .focus-info { flex-basis: calc(100% - 110px); }
+  .focus-clock { font-size: 24px; }
+  .focus-actions { width: 100%; justify-content: flex-end; }
+}
+.planner { padding-bottom: 120px; } /* room so the timer bar never hides the last panel */
+
 /* ---------- Billing ---------- */
 .billing-note { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin-top: 2px; }
 .success-card { text-align: center; }

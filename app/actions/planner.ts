@@ -444,6 +444,38 @@ export async function setTaskSubject(fd: FormData) {
   refresh();
 }
 
+// ---- Focus timer ----
+
+/**
+ * Record a finished focus session: a done study session for the assignment at
+ * the time the student actually worked, for the minutes they actually worked.
+ * Planned sessions it overlapped are replaced; the planner re-plans what's left.
+ */
+export async function finishFocus(_prev: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const prefs = await getPrefs(user.id);
+  if (!prefs) return { error: "Set up your routine first." };
+  const taskId = idFrom(fd);
+  const minutes = Math.round(Number(str(fd, "minutes")));
+  if (!taskId) return { error: "That assignment doesn't exist any more." };
+  if (!Number.isFinite(minutes) || minutes < 1) return { error: "Focus for at least a minute to log it." };
+  if (minutes > 600) return { error: "That's over 10 hours. Check the timer and try again." };
+
+  const now = nowLocal(prefs.tz);
+  const start = toSqlTimestamp(now - minutes);
+  const end = toSqlTimestamp(now);
+  const db = sql();
+  const [task] = await db`SELECT id FROM tasks WHERE id = ${taskId} AND user_id = ${user.id} AND done_at IS NULL`;
+  if (!task) return { error: "That assignment is finished or was deleted." };
+
+  await db.transaction([
+    db`DELETE FROM blocks WHERE task_id = ${taskId} AND user_id = ${user.id} AND status = 'planned' AND start_at < ${end} AND end_at > ${start}`,
+    db`INSERT INTO blocks (user_id, task_id, start_at, end_at, status) VALUES (${user.id}, ${taskId}, ${start}, ${end}, 'done')`,
+  ]);
+  refresh();
+  return { ok: `Logged ${minutes} minute${minutes === 1 ? "" : "s"} of focus.` };
+}
+
 // ---- Notes ----
 
 /** Save the notes on a calendar item. Study sessions save to their assignment; a class's notes apply to all its days. */
