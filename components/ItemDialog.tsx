@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { createContext, useActionState, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { deleteEvent, deleteTask, restoreCommitmentDay, saveNotes, setTaskSubject, skipCommitmentDay } from "@/app/actions/planner";
+import { deleteEvent, deleteTask, restoreCommitmentDay, saveNotes, setTaskSubject, skipCommitmentDay, unpinBlock } from "@/app/actions/planner";
 import { MAX_NOTES, type CalItem } from "@/lib/calendar-items";
 import { StartFocusButton } from "@/components/FocusTimer";
 import { colorVars, subjectOfClass, type ColorKey } from "@/lib/colors";
@@ -127,6 +127,17 @@ function NotesForm({ item, now, onDone, colors }: { item: CalItem; now: number; 
             {item.session ? "Times this session and logs what you actually do." : "Starts a 30-minute focus session for this assignment."}
           </span>
         </div>
+      )}
+      {item.kind === "task" && item.session?.pinned && item.session.blockId && item.session.status === "planned" && (
+        <form action={run(unpinBlock)} className="pinned-row">
+          <input type="hidden" name="id" value={item.session.blockId} />
+          <span>
+            <span aria-hidden="true">📌</span> You placed this session here, so Selfwind plans around it.
+          </span>
+          <button type="submit" className="btn btn-text">
+            Let Selfwind schedule it
+          </button>
+        </form>
       )}
       {item.kind === "task" && <ClassPicker item={item} colors={colors} />}
 

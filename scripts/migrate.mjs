@@ -192,4 +192,8 @@ await sql.query(`
 `);
 await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS subject text`;
 
+// A study session the student dragged to a time of their choosing: the planner
+// keeps it where it is instead of regenerating it.
+await sql`ALTER TABLE blocks ADD COLUMN IF NOT EXISTS pinned boolean NOT NULL DEFAULT false`;
+
 console.log("migrate: users, sessions and planner tables are ready.");

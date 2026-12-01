@@ -11,7 +11,8 @@ export type CalItem =
       title: string;
       due: number | null; // null for a session of an assignment that's already finished
       notes: string | null;
-      session?: { start: number; end: number; status: "planned" | "done" | "missed" }; // set when a study session was clicked
+      // set when a study session was clicked; pinned = the student dragged it there
+      session?: { start: number; end: number; status: "planned" | "done" | "missed"; blockId?: string; pinned?: boolean };
       done?: boolean;
       subject?: string | null; // its class (for colour)
       subjectOverride?: string | null; // the student's pick: null/'' = automatic, 'NONE' = no class

@@ -267,6 +267,24 @@ button.ev.ev-task.colored.unconfirmed { background: #fff; border-style: dashed; 
 .ev-task.missed { background: repeating-linear-gradient(135deg, #fbe9e1 0 6px, #f7ddd2 6px 12px); color: #a33a12; border-left-color: #d0805f; opacity: 0.75; }
 .ev-task.missed strong { text-decoration: line-through; }
 .ev-task.unconfirmed { background: #fff; border: 1px dashed var(--accent); border-left-width: 3px; }
+/* Drag and drop: future study sessions and one-day events can be picked up. */
+button.ev.draggable { cursor: grab; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.week.dragging, .week.dragging button.ev { cursor: grabbing; }
+button.ev.is-lifted { opacity: 0.35; }
+.drag-ghost {
+  z-index: 6; pointer-events: none; box-shadow: 0 6px 18px rgba(30, 20, 10, 0.22); outline: 2px solid var(--c-bd, var(--accent));
+  opacity: 0.95; transition: top 60ms ease-out;
+}
+.drag-ghost.ev-event { background: #dcefee; color: #1d5552; border-left: 3px solid #3c9a94; outline-color: #3c9a94; }
+.drag-ghost.ev-task { background: var(--c-soft, var(--accent-soft)); color: var(--c-tx, #7a3814); border-left: 3px solid var(--c-bd, var(--accent)); }
+.drag-ghost span { font-weight: 600; opacity: 1; }
+.pin-mark { font-size: 10px; margin-right: 2px; }
+.week-notice {
+  position: sticky; left: 0; margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; font-size: 13.5px;
+  background: #eef6ef; color: #2f6b3a; border: 1px solid #cfe5d3; width: fit-content;
+}
+.week-notice.error { background: #fbeee9; color: #a33a12; border-color: #f0cfc2; }
+.pinned-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 24px 0; font-size: 14px; color: var(--muted); }
 .now-line { position: absolute; left: 0; right: 0; height: 2px; background: #d6452b; z-index: 4; }
 .now-line::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: #d6452b; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: 12.5px; color: var(--muted); }

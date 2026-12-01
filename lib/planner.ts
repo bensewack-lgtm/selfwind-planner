@@ -55,6 +55,7 @@ export type BlockView = {
   start: number;
   end: number;
   status: "planned" | "done" | "missed";
+  pinned: boolean; // dragged by the student; the planner won't move it
 };
 
 export type EventView = {
@@ -272,12 +273,14 @@ export async function loadPlanner(userId: string): Promise<PlannerData | null> {
       WHERE user_id = ${userId} AND status IN ('done', 'missed')
         AND start_at > ${nowSql}::timestamp - interval '60 days'
     `,
-    // A session that's underway right now stays where it is.
+    // Sessions that stay where they are: one that's underway right now, and any
+    // the student pinned by dragging it. They count as busy time and as planned work.
     db`
       SELECT task_id::text AS task_id, to_char(start_at, 'YYYY-MM-DD HH24:MI') AS start,
              to_char(end_at, 'YYYY-MM-DD HH24:MI') AS end
       FROM blocks
-      WHERE user_id = ${userId} AND status = 'planned' AND start_at < ${nowSql} AND end_at > ${nowSql}
+      WHERE user_id = ${userId} AND status = 'planned' AND end_at > ${nowSql}
+        AND (start_at < ${nowSql} OR pinned)
     `,
     db`
       SELECT id::text AS id, title, all_day, location, notes,
@@ -349,7 +352,7 @@ export async function loadPlanner(userId: string): Promise<PlannerData | null> {
   // re-planning at once from duplicating sessions.
   await db.transaction([
     db`SELECT pg_advisory_xact_lock(hashtext('plan:' || ${userId}::text))`,
-    db`DELETE FROM blocks WHERE user_id = ${userId} AND status = 'planned' AND start_at >= ${nowSql}`,
+    db`DELETE FROM blocks WHERE user_id = ${userId} AND status = 'planned' AND start_at >= ${nowSql} AND NOT pinned`,
     db`
       INSERT INTO blocks (user_id, task_id, start_at, end_at)
       SELECT ${userId}, t.task_id, t.start_at, t.end_at
@@ -362,7 +365,7 @@ export async function loadPlanner(userId: string): Promise<PlannerData | null> {
   const blockRows = await db`
     SELECT b.id::text AS id, b.task_id::text AS task_id, t.title,
            to_char(b.start_at, 'YYYY-MM-DD HH24:MI') AS start,
-           to_char(b.end_at, 'YYYY-MM-DD HH24:MI') AS end, b.status
+           to_char(b.end_at, 'YYYY-MM-DD HH24:MI') AS end, b.status, b.pinned
     FROM blocks b JOIN tasks t ON t.id = b.task_id
     WHERE b.user_id = ${userId}
       AND (
@@ -378,6 +381,7 @@ export async function loadPlanner(userId: string): Promise<PlannerData | null> {
     start: ts(r.start),
     end: ts(r.end),
     status: r.status,
+    pinned: Boolean(r.pinned),
   }));
 
   const [{ n: completedCount }] = await db`

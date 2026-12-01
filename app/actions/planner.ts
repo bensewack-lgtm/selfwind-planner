@@ -444,6 +444,72 @@ export async function setTaskSubject(fd: FormData) {
   refresh();
 }
 
+// ---- Drag and drop ----
+
+/** Where something was dropped: "YYYY-MM-DDTHH:MM" local time, snapped to 15 minutes. */
+function dropTime(fd: FormData): number | null {
+  try {
+    const t = parseLocal(str(fd, "start"));
+    return t % 15 === 0 ? t : Math.round(t / 15) * 15;
+  } catch {
+    return null;
+  }
+}
+
+/** Move a planned study session. It becomes pinned: the planner works around it instead of moving it. */
+export async function moveBlock(fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const prefs = await getPrefs(user.id);
+  const id = idFrom(fd);
+  const start = dropTime(fd);
+  if (!prefs || !id || start === null) return { error: "Couldn't move that session." };
+  const now = nowLocal(prefs.tz);
+  if (start < now - 1) return { error: "Study sessions can't be moved into the past." };
+
+  const [block] = await sql()`
+    SELECT EXTRACT(EPOCH FROM end_at - start_at)::int / 60 AS minutes FROM blocks
+    WHERE id = ${id} AND user_id = ${user.id} AND status = 'planned'
+  `;
+  if (!block) return { error: "That session has changed. Refresh and try again." };
+  await sql()`
+    UPDATE blocks SET start_at = ${toSqlTimestamp(start)}, end_at = ${toSqlTimestamp(start + block.minutes)}, pinned = true
+    WHERE id = ${id} AND user_id = ${user.id} AND status = 'planned'
+  `;
+  refresh();
+  return { ok: "Moved. Selfwind will plan around it." };
+}
+
+/** Hand a pinned session back to the planner. */
+export async function unpinBlock(fd: FormData) {
+  const user = await requireUser();
+  const id = idFrom(fd);
+  if (id) await sql()`UPDATE blocks SET pinned = false WHERE id = ${id} AND user_id = ${user.id}`;
+  refresh();
+}
+
+/** Move a one-off event, keeping its length. */
+export async function moveEvent(fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const prefs = await getPrefs(user.id);
+  const id = idFrom(fd);
+  const start = dropTime(fd);
+  if (!prefs || !id || start === null) return { error: "Couldn't move that event." };
+
+  const [event] = await sql()`
+    SELECT EXTRACT(EPOCH FROM end_at - start_at)::int / 60 AS minutes, all_day FROM events
+    WHERE id = ${id} AND user_id = ${user.id}
+  `;
+  if (!event) return { error: "That event has changed. Refresh and try again." };
+  if (event.all_day) return { error: "All-day events can be changed from their details." };
+  if (start + event.minutes <= nowLocal(prefs.tz)) return { error: "Events can't be moved into the past." };
+  await sql()`
+    UPDATE events SET start_at = ${toSqlTimestamp(start)}, end_at = ${toSqlTimestamp(start + event.minutes)}
+    WHERE id = ${id} AND user_id = ${user.id}
+  `;
+  refresh();
+  return { ok: "Event moved." };
+}
+
 // ---- Focus timer ----
 
 /**
