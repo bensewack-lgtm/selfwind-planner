@@ -115,14 +115,108 @@ export async function readQuickAdd(
   if (result) source = "ai";
   else result = parseWithRules(text, now);
 
+  return { ...finish(result, now, ctx, MAX_ITEMS, "message"), source };
+}
+
+/** Validate what was read, and collapse a long list of "already passed" notes into one line. */
+function finish(
+  result: { items: RawItem[]; unclear: string | null },
+  now: number,
+  ctx: CancelContext,
+  max: number,
+  what: "message" | "upload",
+): { items: QuickItem[]; problems: string[] } {
   const items: QuickItem[] = [];
   const problems: string[] = [];
-  for (const raw of result.items.slice(0, MAX_ITEMS)) {
-    const result = normalizeItem(raw as RawItem, now, ctx);
-    if (isProblem(result)) problems.push(result.problem);
-    else items.push(result);
+  let past = 0;
+  for (const raw of result.items.slice(0, max)) {
+    const r = normalizeItem(raw as RawItem, now, ctx);
+    if (!isProblem(r)) items.push(r);
+    else if (/already over|was due in the past/.test(r.problem)) past++;
+    else problems.push(r.problem);
   }
-  if (result.items.length > MAX_ITEMS) problems.push(`Only the first ${MAX_ITEMS} things were kept. Add the rest in another message.`);
+  if (past === 1) problems.push("Skipped 1 date that has already passed.");
+  else if (past > 1) problems.push(`Skipped ${past} dates that have already passed.`);
+  if (result.items.length > max) {
+    problems.push(`Only the first ${max} items were kept. ${what === "message" ? "Add the rest in another message." : "Upload the rest separately."}`);
+  }
   if (result.unclear) problems.push(result.unclear);
-  return { items, problems, source };
+  return { items, problems };
+}
+
+// ---- Reading a photo or PDF (syllabus, schedule, flyer, whiteboard) ----
+
+export const MAX_UPLOAD_ITEMS = 60;
+export const UPLOAD_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"] as const;
+export type UploadType = (typeof UPLOAD_TYPES)[number];
+
+const DOC_SYSTEM = `${SYSTEM}
+
+You are reading a photo or PDF the student uploaded: usually a course syllabus, a class schedule, an assignment sheet, a flyer or a whiteboard. Extra rules for documents:
+- Add every dated thing that is still ahead: exams and quizzes (as events, plus their study tasks), assignments, papers, projects, problem sets, readings and labs with due dates (as tasks), and one-off dated events (field trips, presentations, review sessions).
+- Start each title with the course code or short course name shown in the document, e.g. "BIOL 110: Lab report 3", "BIOL 110: Midterm 1", "Study for BIOL 110: Midterm 1".
+- Dates often have no year: use the year that makes the date fall in the current or upcoming academic term. Leave out anything whose date has already passed, and say in "unclear" how many past items you skipped.
+- If the document gives dates as "Week 5" or "Day 12", work out real dates only when it also states the term's start date; otherwise leave those out and say so in "unclear".
+- Weekly class meetings (e.g. "Lectures MWF 9:05-9:55") become one "commitment", but only if that class isn't already in the student's routine below. Don't add weekly office hours.
+- Assignment estimates: use any length or weight the document gives (a 10-page paper or a 25% project needs more time than a short worksheet).
+- If the image is unreadable or isn't a schedule of any kind, return no items and explain briefly in "unclear".`;
+
+export class UploadError extends Error {}
+
+/** Read a syllabus/photo with Claude Haiku. Unlike text, there's no free fallback: reading images needs the AI. */
+export async function readUpload(
+  file: { mediaType: UploadType; base64: string },
+  note: string,
+  now: number,
+  timeZone: string,
+  ctx: CancelContext,
+): Promise<{ items: QuickItem[]; problems: string[] }> {
+  if (!aiAvailable()) throw new UploadError("Reading photos and PDFs needs the AI, which isn't switched on for this site.");
+  const client = new Anthropic({ timeout: 90_000, maxRetries: 1 });
+
+  const fileBlock: Anthropic.ContentBlockParam =
+    file.mediaType === "application/pdf"
+      ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: file.base64 } }
+      : { type: "image", source: { type: "base64", media_type: file.mediaType, data: file.base64 } };
+
+  let response;
+  try {
+    response = await client.messages.parse({
+      model: MODEL,
+      max_tokens: 16000,
+      output_config: { effort: "medium", format: zodOutputFormat(ResultSchema) },
+      system: DOC_SYSTEM,
+      messages: [
+        {
+          role: "user",
+          content: [
+            fileBlock,
+            {
+              type: "text",
+              text: `${dateContext(now)}\nTime zone: ${timeZone}\n\n${cancelContextText(ctx, now)}\n\n${
+                note ? `The student added this note:\n<note>\n${note}\n</note>\n\n` : ""
+              }Read the uploaded document and return its calendar items.`,
+            },
+          ],
+        },
+      ],
+    });
+  } catch (error) {
+    if (error instanceof Anthropic.RateLimitError) throw new UploadError("The AI is busy right now. Try again in a minute.");
+    if (error instanceof Anthropic.BadRequestError) throw new UploadError("That file couldn't be read. Try a clearer photo or a different PDF.");
+    if (error instanceof Anthropic.APIConnectionError) throw new UploadError("Couldn't reach the AI. Try again in a moment.");
+    console.error("upload: AI error", error);
+    throw new UploadError("Something went wrong reading that file. Try again.");
+  }
+
+  if (response.stop_reason === "refusal" || !response.parsed_output) {
+    throw new UploadError("That file couldn't be read. Try a clearer photo or a different PDF.");
+  }
+  return finish(
+    { items: response.parsed_output.items as RawItem[], unclear: response.parsed_output.unclear },
+    now,
+    ctx,
+    MAX_UPLOAD_ITEMS,
+    "upload",
+  );
 }

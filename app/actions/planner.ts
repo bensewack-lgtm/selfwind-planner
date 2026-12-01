@@ -2,12 +2,21 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { aiAvailable, readQuickAdd, type QuickAddSource } from "@/lib/ai";
+import {
+  aiAvailable,
+  MAX_UPLOAD_ITEMS,
+  readQuickAdd,
+  readUpload,
+  UPLOAD_TYPES,
+  UploadError,
+  type QuickAddSource,
+  type UploadType,
+} from "@/lib/ai";
 import { sql } from "@/lib/db";
 import { FREE_TASK_LIMIT, getCancelContext, getPrefs } from "@/lib/planner";
 import { MAX_NOTES } from "@/lib/calendar-items";
 import { PLANS } from "@/lib/plans";
-import { isProblem, MAX_INPUT_CHARS, MAX_ITEMS, validateItem, type QuickItem } from "@/lib/quick-add";
+import { isProblem, MAX_INPUT_CHARS, validateItem, type QuickItem } from "@/lib/quick-add";
 import { getCurrentUser, type User } from "@/lib/session";
 import { hhmmToMinutes, isValidTimeZone, nowLocal, parseLocal, toSqlTimestamp } from "@/lib/time";
 
@@ -232,6 +241,51 @@ export async function previewQuickAdd(_prev: QuickAddState, fd: FormData): Promi
   }
 }
 
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+
+/** Step 1, from a file: read a syllabus/schedule photo or PDF with the AI and return a preview. Nothing is saved yet. */
+export async function previewUpload(_prev: QuickAddState, fd: FormData): Promise<QuickAddState> {
+  const user = await requireUser();
+  const prefs = await getPrefs(user.id);
+  if (!prefs) redirect("/planner/setup");
+
+  const note = str(fd, "note").slice(0, MAX_INPUT_CHARS);
+  const file = fd.get("file");
+  if (!(file instanceof File) || file.size === 0) return { stage: "error", text: note, error: "Choose a photo or PDF to upload." };
+  if (!(UPLOAD_TYPES as readonly string[]).includes(file.type)) {
+    return { stage: "error", text: note, error: "That file type isn't supported. Upload a photo (JPG, PNG, WebP) or a PDF." };
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return { stage: "error", text: note, error: "That file is too big (over 4 MB). Try a screenshot or a smaller PDF." };
+  }
+  if (!aiAvailable()) {
+    return { stage: "error", text: note, error: "Reading photos and PDFs needs the AI, which isn't switched on for this site." };
+  }
+
+  // Uploads count toward the same daily AI limit as typed messages.
+  const limit = user.hasPaid ? DAILY_QUICK_ADDS.paid : DAILY_QUICK_ADDS.free;
+  const [{ n }] = await sql()`
+    SELECT count(*)::int AS n FROM quick_adds WHERE user_id = ${user.id} AND created_at > now() - interval '1 day'
+  `;
+  if (n >= limit) return { stage: "error", text: note, error: `You've used today's ${limit} AI reads. Try again tomorrow.` };
+  await sql()`INSERT INTO quick_adds (user_id) VALUES (${user.id})`;
+
+  const now = nowLocal(prefs.tz);
+  try {
+    const base64 = Buffer.from(await file.arrayBuffer()).toString("base64");
+    const ctx = await getCancelContext(user.id, now);
+    const { items, problems } = await readUpload({ mediaType: file.type as UploadType, base64 }, note, now, prefs.tz, ctx);
+    if (items.length === 0) {
+      return { stage: "error", text: note, error: problems[0] ?? "Didn't find any upcoming dates in that file." };
+    }
+    return { stage: "preview", text: note, items, problems, now, source: "ai" };
+  } catch (error) {
+    if (error instanceof UploadError) return { stage: "error", text: note, error: error.message };
+    console.error("upload failed", error);
+    return { stage: "error", text: note, error: "Something went wrong reading that file. Try again." };
+  }
+}
+
 /** Step 2: save the items the student kept. Every item is re-checked; the browser isn't trusted. */
 export async function confirmQuickAdd(_prev: QuickAddState, fd: FormData): Promise<QuickAddState> {
   const user = await requireUser();
@@ -248,7 +302,7 @@ export async function confirmQuickAdd(_prev: QuickAddState, fd: FormData): Promi
 
   const now = nowLocal(prefs.tz);
   const items: QuickItem[] = [];
-  for (const raw of incoming.slice(0, MAX_ITEMS)) {
+  for (const raw of incoming.slice(0, MAX_UPLOAD_ITEMS)) {
     const checked = validateItem(raw as QuickItem, now);
     if (!isProblem(checked)) items.push(checked);
   }

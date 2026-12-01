@@ -362,6 +362,9 @@ footer { padding: 32px 0 48px; color: var(--muted); font-size: 14px; border-top:
   border: 2px solid rgba(255,255,255,0.5); border-top-color: #fff; animation: spin 0.7s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+.spinner.dark { border-color: rgba(31, 36, 48, 0.2); border-top-color: var(--accent); }
+.upload-btn { gap: 6px; }
+.quick-add-form .hint { text-align: right; margin-top: -4px; }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } }
 .quick-preview { display: flex; flex-direction: column; gap: 12px; }
 .preview-list { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }

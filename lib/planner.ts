@@ -180,7 +180,7 @@ export async function loadMonth(userId: string, now: number, requested?: string)
 
 /** Routine + upcoming events, for matching "X is canceled" in Just type it. */
 export async function getCancelContext(userId: string, now: number): Promise<CancelContext> {
-  const [commitments, eventRows] = await Promise.all([
+  const [commitments, eventRows, taskRows] = await Promise.all([
     getCommitments(userId),
     sql()`
       SELECT id::text AS id, title, all_day,
@@ -189,10 +189,15 @@ export async function getCancelContext(userId: string, now: number): Promise<Can
       WHERE user_id = ${userId} AND end_at > ${toSqlTimestamp(now)} AND start_at < ${toSqlTimestamp(now + 120 * DAY)}
       ORDER BY start_at LIMIT 60
     `,
+    sql()`
+      SELECT title, to_char(due_at, 'YYYY-MM-DD HH24:MI') AS due FROM tasks
+      WHERE user_id = ${userId} AND done_at IS NULL ORDER BY due_at LIMIT 40
+    `,
   ]);
   return {
     commitments: commitments.map((c) => ({ id: c.id, title: c.title, day: c.day, start: c.start, end: c.end })),
     events: eventRows.map((r) => ({ id: r.id, title: r.title, start: ts(r.start), end: ts(r.end), allDay: r.all_day })),
+    tasks: taskRows.map((r) => ({ title: r.title, due: ts(r.due) })),
   };
 }
 

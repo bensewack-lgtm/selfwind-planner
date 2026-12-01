@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
-import { confirmQuickAdd, previewQuickAdd } from "@/app/actions/planner";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import { confirmQuickAdd, previewQuickAdd, previewUpload, type QuickAddState } from "@/app/actions/planner";
 import { describeWhen, MAX_INPUT_CHARS, type QuickItem } from "@/lib/quick-add";
 import { formatDuration } from "@/lib/time";
 
@@ -20,32 +20,93 @@ const KIND_LABEL: Record<QuickItem["kind"], string> = {
   cancel: "Cancel",
 };
 
+const MAX_PDF_BYTES = 4 * 1024 * 1024;
+const MAX_IMAGE_EDGE = 1600; // px: plenty for the AI to read a syllabus, small enough to upload fast
+
+/** Shrink a photo in the browser (phone photos can be 5-10 MB) and re-encode it as JPEG. */
+async function shrinkImage(file: File): Promise<File> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_IMAGE_EDGE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return file;
+  ctx.fillStyle = "#fff"; // transparent PNGs become white, not black
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+  return blob ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+}
+
+type Preview = Extract<NonNullable<QuickAddState>, { stage: "preview" }> & { from: "text" | "file" };
+
 export default function QuickAdd() {
-  const [previewState, preview, reading] = useActionState(previewQuickAdd, undefined);
+  const [textState, readText, readingText] = useActionState(previewQuickAdd, undefined);
+  const [fileState, readFile, readingFile] = useActionState(previewUpload, undefined);
   const [confirmState, confirm, saving] = useActionState(confirmQuickAdd, undefined);
   const [text, setText] = useState("");
-  const [kept, setKept] = useState<QuickItem[] | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [kept, setKept] = useState<QuickItem[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [fileName, setFileName] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const reading = readingText || readingFile;
 
-  // A new preview arrived: show its items.
+  // A result came back from reading text or a file: show its preview or its error.
   useEffect(() => {
-    if (previewState?.stage === "preview") {
-      setKept(previewState.items);
-      setSaved(null);
-    }
-  }, [previewState]);
+    if (textState?.stage === "preview") {
+      setPreview({ ...textState, from: "text" });
+      setKept(textState.items);
+    } else if (textState?.stage === "error") setError(textState.error);
+  }, [textState]);
+  useEffect(() => {
+    if (fileState?.stage === "preview") {
+      setPreview({ ...fileState, from: "file" });
+      setKept(fileState.items);
+    } else if (fileState?.stage === "error") setError(fileState.error);
+  }, [fileState]);
 
   // Saved: clear everything and say what happened.
   useEffect(() => {
     if (confirmState?.stage === "saved") {
       setSaved(confirmState.message);
-      setKept(null);
+      setPreview(null);
       setText("");
+      setFileName(null);
     }
   }, [confirmState]);
 
-  const showingPreview = kept !== null && previewState?.stage === "preview";
-  const now = previewState?.stage === "preview" ? previewState.now : 0;
+  async function onFileChosen(file: File | undefined) {
+    if (!file) return;
+    setError(null);
+    setSaved(null);
+    if (file.type === "application/pdf") {
+      if (file.size > MAX_PDF_BYTES) {
+        setError("That PDF is over 4 MB. Try a screenshot of the schedule page instead.");
+        return;
+      }
+    } else if (!file.type.startsWith("image/")) {
+      setError("Upload a photo or a PDF.");
+      return;
+    }
+    let upload = file;
+    if (file.type.startsWith("image/")) {
+      try {
+        upload = await shrinkImage(file);
+      } catch {
+        setError("Couldn't open that image. Try a JPG or PNG.");
+        return;
+      }
+    }
+    setFileName(file.name);
+    const fd = new FormData();
+    fd.set("file", upload);
+    fd.set("note", text);
+    startTransition(() => readFile(fd));
+  }
 
   return (
     <section className="panel quick-add" aria-labelledby="quick-add-title">
@@ -54,16 +115,17 @@ export default function QuickAdd() {
           Just type it
         </h2>
         <p className="muted small">
-          Write what&apos;s going on the way you&apos;d text a friend. Selfwind turns it into events, assignments and weekly
-          plans.
+          Write what&apos;s going on the way you&apos;d text a friend, or upload a photo of your syllabus. Selfwind turns it into
+          events, assignments and weekly plans.
         </p>
       </div>
 
-      {!showingPreview && (
+      {!preview && (
         <form
           action={(fd) => {
+            setError(null);
             setSaved(null);
-            preview(fd);
+            readText(fd);
           }}
           className="quick-add-form"
         >
@@ -80,7 +142,7 @@ export default function QuickAdd() {
             aria-label="Describe what you have going on"
             disabled={reading}
           />
-          {!text && (
+          {!text && !reading && (
             <div className="examples" aria-label="Examples">
               {EXAMPLES.map((ex) => (
                 <button key={ex} type="button" className="example" onClick={() => setText(ex)}>
@@ -90,9 +152,9 @@ export default function QuickAdd() {
             </div>
           )}
           <div className="quick-add-actions">
-            {previewState?.stage === "error" && !saved && (
+            {error && !saved && (
               <p className="form-error" role="alert">
-                {previewState.error}
+                {error}
               </p>
             )}
             {saved && (
@@ -100,8 +162,37 @@ export default function QuickAdd() {
                 {saved}
               </p>
             )}
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/*,application/pdf"
+              className="visually-hidden"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(e) => {
+                void onFileChosen(e.target.files?.[0]);
+                e.target.value = ""; // allow choosing the same file again
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-ghost upload-btn"
+              disabled={reading}
+              onClick={() => fileInput.current?.click()}
+              title="Upload a syllabus, schedule, flyer or whiteboard photo (or a PDF)"
+            >
+              {readingFile ? (
+                <>
+                  <span className="spinner dark" aria-hidden="true" /> Reading {fileName ?? "your file"}…
+                </>
+              ) : (
+                <>
+                  <span aria-hidden="true">📎</span> Upload syllabus or photo
+                </>
+              )}
+            </button>
             <button className="btn btn-primary" type="submit" disabled={reading || !text.trim()}>
-              {reading ? (
+              {readingText ? (
                 <>
                   <span className="spinner" aria-hidden="true" /> Reading it…
                 </>
@@ -110,14 +201,18 @@ export default function QuickAdd() {
               )}
             </button>
           </div>
+          {readingFile && <p className="hint">Reading a whole syllabus can take up to half a minute.</p>}
         </form>
       )}
 
-      {showingPreview && (
+      {preview && (
         <div className="quick-preview">
           <p className="small">
-            <strong>Here&apos;s what I found.</strong> Remove anything that&apos;s wrong, then add it.
-            {previewState.source === "basic" && (
+            <strong>
+              {preview.from === "file" ? `Here's what I found in ${fileName ?? "your file"}.` : "Here's what I found."}
+            </strong>{" "}
+            Remove anything that&apos;s wrong, then add it.
+            {preview.source === "basic" && (
               <span className="muted"> (Read with the basic reader. Simple phrasing like “dentist Thursday at 3” works best.)</span>
             )}
           </p>
@@ -127,7 +222,7 @@ export default function QuickAdd() {
                 <span className="preview-kind">{KIND_LABEL[item.kind]}</span>
                 <div className="preview-body">
                   <strong>{item.title}</strong>
-                  <span>{describeWhen(item, now)}</span>
+                  <span>{describeWhen(item, preview.now)}</span>
                   {item.kind === "task" && (
                     <span className="muted">
                       About {formatDuration(item.estMin)} of work{item.priority === 3 ? " · high priority" : ""}. Selfwind
@@ -147,9 +242,9 @@ export default function QuickAdd() {
               </li>
             ))}
           </ul>
-          {previewState.problems.length > 0 && (
+          {preview.problems.length > 0 && (
             <ul className="preview-problems">
-              {previewState.problems.map((p) => (
+              {preview.problems.map((p) => (
                 <li key={p}>{p}</li>
               ))}
             </ul>
@@ -161,8 +256,8 @@ export default function QuickAdd() {
           )}
           <form action={confirm} className="quick-add-actions">
             <input type="hidden" name="items" value={JSON.stringify(kept)} />
-            <button type="button" className="btn btn-ghost" onClick={() => setKept(null)} disabled={saving}>
-              Edit text
+            <button type="button" className="btn btn-ghost" onClick={() => setPreview(null)} disabled={saving}>
+              {preview.from === "file" ? "Back" : "Edit text"}
             </button>
             <button className="btn btn-primary" type="submit" disabled={saving || kept.length === 0}>
               {saving

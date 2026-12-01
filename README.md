@@ -75,6 +75,12 @@ assignments and weekly commitments, with a preview to review before saving.
   back to a free built-in parser (`lib/rule-parser.ts`, using chrono-node), which
   handles everyday phrasing but not rambling messages.
 - Exams also get a "Study for…" assignment due when the exam starts.
+- **Upload a syllabus or photo** (📎 button): a photo or PDF of a syllabus,
+  schedule, flyer or whiteboard is read by Claude Haiku (`readUpload` in
+  `lib/ai.ts`). Upcoming dates become events/assignments in the same preview;
+  past dates, weekly classes already in the routine, and anything already on the
+  calendar are skipped. Photos are shrunk in the browser; uploads are capped at
+  4 MB (`next.config.ts`) and count toward the daily AI limit. Needs the API key.
 - Cancellations work too: "no bio lecture tomorrow" cancels that one day of the
   class (it stays in the routine), and "dentist got cancelled" deletes the event.
   The name is matched against the student's routine and upcoming events.

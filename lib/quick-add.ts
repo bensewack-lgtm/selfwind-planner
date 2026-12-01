@@ -38,6 +38,7 @@ export type QuickItem = EventItem | TaskItem | CommitmentItem | CancelItem;
 export type CancelContext = {
   commitments: { id: string; title: string; day: number; start: number; end: number }[];
   events: { id: string; title: string; start: number; end: number; allDay: boolean }[];
+  tasks?: { title: string; due: number }[]; // unfinished assignments, so nothing gets added twice
 };
 
 const STOP_WORDS = new Set(["the", "my", "a", "an", "class", "lecture", "is", "for", "and", "of", "on", "at", "to", "in", "today", "tomorrow"]);
@@ -291,7 +292,10 @@ export function cancelContextText(ctx: CancelContext, now: number): string {
     .filter((e) => e.end > now)
     .slice(0, 30)
     .map((e) => `- ${e.title}: ${new Date(e.start * 60000).toISOString().slice(0, 10)}${e.allDay ? " (all day)" : ` ${formatClock(e.start % DAY)}`}`);
-  return `The student's weekly routine:\n${routine.join("\n") || "(none)"}\n\nTheir upcoming one-off events:\n${events.join("\n") || "(none)"}`;
+  const tasks = (ctx.tasks ?? [])
+    .slice(0, 40)
+    .map((t) => `- ${t.title}: due ${new Date(t.due * 60000).toISOString().slice(0, 16).replace("T", " ")}`);
+  return `The student's weekly routine:\n${routine.join("\n") || "(none)"}\n\nTheir upcoming one-off events:\n${events.join("\n") || "(none)"}\n\nTheir unfinished assignments:\n${tasks.join("\n") || "(none)"}\n\nDon't add anything that's already in these lists.`;
 }
 
 /** Calendar context for the model: today's date plus the next two weeks spelled out, so it never has to do date math. */
