@@ -196,4 +196,8 @@ await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS subject text`;
 // keeps it where it is instead of regenerating it.
 await sql`ALTER TABLE blocks ADD COLUMN IF NOT EXISTS pinned boolean NOT NULL DEFAULT false`;
 
+// Premium for good, given by hand. Stripe never changes it, so canceling a
+// subscription doesn't take Premium away from these accounts.
+await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS lifetime_access boolean NOT NULL DEFAULT false`;
+
 console.log("migrate: users, sessions and planner tables are ready.");

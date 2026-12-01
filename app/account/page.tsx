@@ -19,7 +19,13 @@ export default async function AccountPage() {
 
   // One line about the subscription, when there is one.
   let billingNote: string | null = null;
-  if (billing.status === "past_due") billingNote = "Your last payment didn't go through. Update your card to keep Premium.";
+  const subscriptionLive = Boolean(billing.status && ["active", "trialing", "past_due"].includes(billing.status));
+  if (user.lifetime) {
+    billingNote =
+      subscriptionLive && !billing.cancelAtPeriodEnd
+        ? `Premium is yours for good. You also have a $15.00/month subscription${billing.periodEnd ? ` renewing on ${longDate(billing.periodEnd)}` : ""} that you no longer need: cancel it under Manage subscription.`
+        : "Premium is yours for good. Nothing to pay.";
+  } else if (billing.status === "past_due") billingNote = "Your last payment didn't go through. Update your card to keep Premium.";
   else if (billing.cancelAtPeriodEnd && billing.periodEnd) billingNote = `Canceled: Premium ends on ${longDate(billing.periodEnd)}.`;
   else if (user.hasPaid && billing.periodEnd && billing.status && ["active", "trialing"].includes(billing.status)) {
     billingNote = `$15.00/month · renews on ${longDate(billing.periodEnd)}.`;
@@ -37,7 +43,7 @@ export default async function AccountPage() {
             <dt>Plan</dt>
             <dd>
               {user.hasPaid ? (
-                "Premium"
+                user.lifetime ? "Premium · lifetime" : "Premium"
               ) : (
                 <>
                   Free ·{" "}

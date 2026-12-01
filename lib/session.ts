@@ -7,7 +7,8 @@ import { sql } from "./db";
 const COOKIE = "session";
 const SESSION_DAYS = 30;
 
-export type User = { id: string; email: string; hasPaid: boolean };
+// hasPaid: Premium right now, from a subscription or lifetime access. lifetime: Premium for good.
+export type User = { id: string; email: string; hasPaid: boolean; lifetime: boolean };
 
 // The cookie holds a random token; the database only stores its SHA-256,
 // so a leaked sessions table can't be used to log in.
@@ -41,13 +42,13 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
   if (!token) return null;
 
   const rows = await sql()`
-    SELECT u.id::text AS id, u.email, u.has_paid
+    SELECT u.id::text AS id, u.email, u.has_paid, u.lifetime_access
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.id = ${hashToken(token)} AND s.expires_at > now()
   `;
   const row = rows[0];
   if (!row) return null;
-  return { id: row.id, email: row.email, hasPaid: row.has_paid };
+  return { id: row.id, email: row.email, hasPaid: row.has_paid || row.lifetime_access, lifetime: row.lifetime_access };
 });
 
 export async function deleteSession() {
