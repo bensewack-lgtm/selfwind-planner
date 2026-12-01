@@ -93,6 +93,21 @@ The manual "Add it yourself" form has two modes: **Event** (placed exactly at
 the date and time given) and **Assignment** (Selfwind schedules work sessions
 before the deadline, shown on the calendar as a red "Due" marker).
 
+### Class colours, focus timer, progress
+
+- **Class colours** (`lib/colors.ts`): each class gets a colour by subject
+  (CHEM 110 Lecture and Chem lab are both CHEM). Assignments, sessions and
+  deadlines take their class's colour from the course name in their title.
+  Change a class's colour in Routine & preferences, or an assignment's class in
+  its click window.
+- **Focus timer** (`components/FocusTimer.tsx`): "Start focus" on a study
+  session opens a timer bar that survives refreshes. Finishing logs a done
+  session at the real time for the real minutes, which feeds pace and
+  focus-time learning.
+- **Progress page** (`/progress`, `lib/progress.ts`): hours studied (7 days vs
+  the 7 before), share of sessions finished, streak, assignments finished, a
+  14-day hours chart, follow-through by time of day, and time per class.
+
 ### Payments (Stripe)
 
 Premium is a $15/month Stripe subscription.

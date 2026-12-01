@@ -597,6 +597,51 @@ button.allday-chip { font-family: inherit; border: none; cursor: pointer; text-a
 }
 .planner { padding-bottom: 120px; } /* room so the timer bar never hides the last panel */
 
+/* Phones, logged in: logo mark only, so Planner / Progress / Account all fit */
+@media (max-width: 480px) { .logo.logged-in .logo-text { display: none; } }
+
+/* ---------- Progress ---------- */
+.progress-page { padding-top: 8px; padding-bottom: 64px; }
+.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 2px; }
+.stat-label { font-size: 13px; color: var(--muted); }
+.stat-value { font-size: 28px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.stat-delta { font-size: 13px; color: var(--muted); }
+.stat-delta.up { color: #2f6b3a; }
+.stat-delta.down { color: #a33a12; }
+.chart-panel { margin-bottom: 18px; }
+.chart-panel .panel-title { margin-bottom: 2px; }
+.chart-sub { margin-bottom: 14px; }
+.chart-wrap { position: relative; }
+.chart-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.chart-scroll .chart-wrap { min-width: 560px; } /* keeps tick labels readable on phones; scrolls instead of shrinking */
+.chart-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart-grid { stroke: #ece6dd; stroke-width: 1; }
+.chart-tick { font-family: var(--sans); font-size: 11px; fill: var(--muted); }
+.chart-tick.strong { fill: var(--ink); font-weight: 600; }
+.chart-tick.faint { fill: #9a9fab; }
+.chart-svg rect[tabindex]:focus { outline: none; }
+.chart-svg rect[tabindex]:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.chart-tooltip {
+  position: absolute; transform: translate(-50%, calc(-100% - 10px)); pointer-events: none;
+  background: var(--ink); color: #fff; border-radius: 8px; padding: 6px 10px; font-size: 12px; white-space: nowrap;
+  display: flex; flex-direction: column; align-items: center; box-shadow: 0 4px 12px rgba(31, 36, 48, 0.2);
+}
+.chart-tooltip strong { font-size: 14px; }
+.chart-table { margin-top: 10px; font-size: 14px; }
+.chart-table summary { cursor: pointer; color: var(--accent); font-weight: 500; font-size: 13px; }
+.chart-table table { margin-top: 8px; border-collapse: collapse; min-width: 260px; }
+.chart-table th, .chart-table td { text-align: left; padding: 4px 14px 4px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.progress-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 18px; }
+.progress-grid .chart-panel { margin-bottom: 0; }
+.bar-list { list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.bar-list li { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px; }
+.bar-label { font-size: 14px; font-weight: 500; display: flex; align-items: center; min-width: 0; }
+.bar-track { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bar-fill { height: 16px; border-radius: 0 4px 4px 0; min-width: 2px; flex-shrink: 0; }
+.bar-value { font-size: 14px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bar-value small { font-weight: 400; color: var(--muted); }
+
 /* ---------- Billing ---------- */
 .billing-note { display: block; font-size: 13px; font-weight: 400; color: var(--muted); margin-top: 2px; }
 .success-card { text-align: center; }

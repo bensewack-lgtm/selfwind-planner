@@ -8,8 +8,9 @@ export default async function SiteHeader() {
   return (
     <header>
       <div className="wrap">
-        <Link href="/" className="logo">
-          <span className="logo-mark" aria-hidden="true"></span>Selfwind Planner
+        <Link href="/" className={user ? "logo logged-in" : "logo"} aria-label="Selfwind Planner home">
+          <span className="logo-mark" aria-hidden="true"></span>
+          <span className="logo-text">Selfwind Planner</span>
         </Link>
         <nav className="nav">
           <span className="badge">In development</span>
@@ -17,6 +18,9 @@ export default async function SiteHeader() {
             <>
               <Link href="/planner" className="nav-link">
                 Planner
+              </Link>
+              <Link href="/progress" className="nav-link">
+                Progress
               </Link>
               <Link href="/account" className="nav-link">
                 Account
